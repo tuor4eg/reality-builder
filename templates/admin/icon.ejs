@@ -1,0 +1,16 @@
+<% const paths = {
+  export: '<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
+  edit: '<path d="m16 3 5 5M4 20l4-1L21 6a2 2 0 0 0-3-3L5 16l-1 4Z"/>',
+  view: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  delete: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
+  answers: '<path d="M21 11a8 8 0 0 1-8 8H5l-3 3V11a9 9 0 0 1 19 0Z"/><path d="M7 9h10M7 13h7"/>',
+  result: '<path d="M14 2H5v20h14V7l-5-5Z"/><path d="M14 2v5h5M8 12h8M8 16h8"/>',
+  open: '<path d="M9 5v14l11-7L9 5Z"/>',
+  close: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+  block: '<circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/>',
+  restore: '<path d="M3 10a9 9 0 1 1 2 8M3 4v6h6"/>',
+  exclude: '<circle cx="12" cy="12" r="9"/><path d="M7 12h10"/>',
+  drag: '<circle cx="8" cy="5" r="1"/><circle cx="16" cy="5" r="1"/><circle cx="8" cy="12" r="1"/><circle cx="16" cy="12" r="1"/><circle cx="8" cy="19" r="1"/><circle cx="16" cy="19" r="1"/>',
+  dismiss: '<path d="m6 6 12 12M6 18 18 6"/>',
+}; %>
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><%- paths[name] || paths.view %></svg>

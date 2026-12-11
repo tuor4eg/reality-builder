@@ -2058,7 +2058,7 @@ test('standard summary records explicit non-violation without a citation audit',
     if (call.payload.mode === 'claim_evidence') return {matches: (call.payload.claims as {id:string}[]).map(claim => ({claimId:claim.id,
       citations: (call.payload.evidence as {id:string;text:string}[]).filter(entry => entry.text.includes('Idea 0')).map(entry => ({evidenceId:entry.id,quote:entry.text}))}))};
     if (call.payload.mode === 'claim_assessment') return {assessments: (call.payload.claims as {id:string}[]).map(claim => ({claimId:claim.id,status:'insufficient',violation:false,
-      reason:'Существенного нарушения нет; стилистика допускает редактуру.',citations:[],editorialNotes:['Редакторское пожелание.']}))};
+      reason:'',citations:[],editorialNotes:['',null,'Редакторское пожелание.']}))};
     return mockReply(call.profile,call.payload);
   });
   f.closeStage(); await f.worker.runNext();
@@ -2067,4 +2067,125 @@ test('standard summary records explicit non-violation without a citation audit',
   assert.equal(f.calls.filter(call => call.payload.mode === 'claim_assessment').length,1);
   assert.ok(!f.calls.some(call => call.payload.mode === 'claims' || call.payload.purpose === 'coverage_recheck'));
   assert.ok(job.work.checks.some(check => check.claimAssessments?.some(assessment => assessment.status === 'supported' && assessment.editorialNotes.length === 1)));
+});
+
+test('standard resumes a saved full result after malformed review without regenerating or blocking on empty informational text', async t => {
+  const f = fixture(t);
+  f.update(value => { value.processing.reviewMode = 'standard'; });
+  f.respond(call => call.profile === 'result_review' && call.payload.mode === 'full'
+    ? { violations: [{ code: 'privacy', violation: true, severity: 'material', message: '' }], editorialNotes: [] }
+    : mockReply(call.profile, call.payload));
+  f.closeStage(); await f.worker.runNext();
+  const failed = f.store.job(f.first.id)!;
+  assert.equal(failed.state, 'failed');
+  assert.match(failed.error!, /result_review, full.*непустое message/);
+  assert.ok(failed.work.full);
+  const preserved = structuredClone(failed.work.full);
+  const generated = f.calls.filter(call => call.profile === 'stage_generation').length;
+  const diagnostic = f.db.select().from(stageResultOperations).where(eq(stageResultOperations.kind, 'invalid:result_review')).get()!;
+  assert.ok(diagnostic.key.startsWith('invalid:'));
+  assert.equal((diagnostic.output as { violations: { message: string }[] }).violations[0]!.message, '');
+  f.respond(call => call.profile === 'result_review'
+    ? { violations: [{ code: 'coverage', violation: false, message: '' }, { severity: 'editorial', message: '  ' }, { status: 'no_violation' }], editorialNotes: ['', null, '  '] }
+    : mockReply(call.profile, call.payload));
+  f.store.retry(f.first.id);
+  await f.worker.runNext();
+  const recovered = f.store.job(f.first.id)!;
+  assert.equal(recovered.state, 'published', recovered.error ?? '');
+  assert.deepEqual(recovered.work.full, preserved);
+  assert.equal(f.calls.filter(call => call.profile === 'stage_generation').length, generated);
+  assert.ok(recovered.work.checks.every(check => check.accepted));
+  assert.ok(!f.calls.some(call => call.payload.mode === 'claims' || call.payload.purpose === 'coverage_recheck'));
+});
+
+for (const material of [false, true]) test(`standard budgets both selected evidence and combined assessments without dropping contexts: ${material}`, async t => {
+  const texts = Array.from({ length: 20 }, (_, index) => ('Topic ' + index + ' ' + 'context '.repeat(45)).trim());
+  const f = fixture(t, texts);
+  f.update(value => { value.processing.reviewMode = 'standard'; value.processing.batchTokenBudget = 1800; value.processing.maxDepth = 10; });
+  f.events.setStageAutoPublish(f.first.id, false);
+  f.closeStage();
+  const meanings = f.sourceIds.map((id, index) => ({ id: 'm-' + index, text: texts[index]!, sourceIds: [id] }));
+  const full = { title: 'Collective result', parts: [{ title: 'All topics', items: meanings.map((meaning, index) => ({ id: 'i-' + index, text: texts[index]!, meaningIds: [meaning.id] })) }] };
+  f.store.edit(f.first.id, meanings, full, 'Topic 0 and Topic 19 coexist.');
+  const preserved = structuredClone(f.store.job(f.first.id)!.work.full);
+  const seen = new Set<string>();
+  let partialCalls = 0;
+  let combineCalls = 0;
+  f.respond(call => {
+    if (call.payload.mode === 'claim_evidence') return { matches: (call.payload.claims as {id: string}[]).map(claim => ({ claimId: claim.id,
+      citations: (call.payload.evidence as {id: string; text: string}[]).map(entry => ({ evidenceId: entry.id, quote: entry.text })) })) };
+    if (call.payload.assessmentPhase === 'partial') {
+      partialCalls++;
+      const entries = call.payload.evidence as {id: string; text: string}[];
+      for (const entry of entries) seen.add(entry.text);
+      const citations = entries.filter(entry => entry.text.startsWith('Topic 0 ') || entry.text.startsWith('Topic 19 ')).map(entry => ({evidenceId: entry.id, quote: entry.text.split(' context')[0]!}));
+      const rejected = material && entries.some(entry => entry.text.startsWith('Topic 19 '));
+      return { assessments: (call.payload.claims as {id: string}[]).map(claim => ({claimId: claim.id, status: rejected ? 'contradicted' : 'insufficient',
+        reason: rejected ? 'Материальное нарушение приватности.' : 'Только часть поддержки, нужен общий контекст.' + (material ? '' : ' detail'.repeat(70)), citations, editorialNotes: [] })) };
+    }
+    if (call.payload.assessmentPhase === 'combine') {
+      combineCalls++;
+      const partials = call.payload.partialAssessments as {status: string; citations: {evidenceId: string; quote: string}[]}[];
+      const citations = partials.flatMap(partial => partial.citations);
+      const rejected = partials.some(partial => partial.status === 'contradicted');
+      const complete = call.payload.assessmentComplete === true;
+      if (complete) assert.ok(['Topic 0', 'Topic 19'].every(topic => citations.some(citation => citation.quote === topic)));
+      return { assessments: (call.payload.claims as {id: string}[]).map(claim => ({claimId: claim.id,
+        status: rejected ? 'contradicted' : complete ? 'supported' : 'insufficient', ...(rejected && complete ? {violation: true, severity: 'material'} : {}),
+        reason: rejected ? 'Материальное нарушение приватности.' : 'Поддержка по совокупности пакетов.', citations, editorialNotes: [] })) };
+    }
+    return mockReply(call.profile, call.payload);
+  });
+  await f.worker.runNext();
+  const job = f.store.job(f.first.id)!;
+  assert.equal(job.state, material ? 'failed' : 'draft', job.error ?? '');
+  if (material) assert.match(job.error!, /приватности/);
+  assert.ok(partialCalls > 1); assert.ok(combineCalls > 0);
+  if (!material) assert.ok(f.calls.some(call => call.payload.assessmentPhase === 'combine' && call.payload.assessmentComplete === false));
+  assert.ok(texts.every(value => seen.has(value)));
+  assert.deepEqual(job.work.full, preserved);
+  assert.equal(job.work.short, 'Topic 0 and Topic 19 coexist.');
+  assert.ok(f.calls.every(call => Math.ceil(Buffer.byteLength(JSON.stringify(call.body)) / 2) + Number(call.body.max_tokens) <= 1800));
+  assert.ok(!f.calls.some(call => call.profile === 'stage_generation' || call.profile === 'summarization' || call.payload.mode === 'claims'));
+});
+
+test('standard merges verbose real-sized assessments without repeating an 8241-byte source-review prompt', async t => {
+  const texts = Array.from({ length: 12 }, (_, index) => 'Topic ' + index + ': ' + 'context '.repeat(45).trim());
+  const f = fixture(t, texts);
+  f.update(value => {
+    value.processing.reviewMode = 'standard'; value.processing.batchTokenBudget = 8000;
+    value.profiles.result_review.systemPrompt = 'p'.repeat(8241);
+    value.profiles.result_review.maxOutputTokens = 1024;
+  });
+  const instructions = 'i'.repeat(1208);
+  f.events.updateEvent(f.event.id, { ...f.events.event(f.event.id), reviewInstructions: instructions });
+  f.events.setStageAutoPublish(f.first.id, false); f.closeStage();
+  const meanings = f.sourceIds.map((id, index) => ({ id: 'm-' + index, text: texts[index]!, sourceIds: [id] }));
+  const full = { title: 'Collective result', parts: [{ title: 'Topics', items: meanings.map(meaning => ({ id: 'item-' + meaning.id, text: meaning.text, meaningIds: [meaning.id] })) }] };
+  const summary = Array.from({ length: 8 }, (_, index) => 'Тема ' + index + ' ' + 'я'.repeat(70) + '.').join(' ');
+  f.store.edit(f.first.id, meanings, full, summary);
+  const preserved = structuredClone(f.store.job(f.first.id)!.work.full);
+  f.respond(call => {
+    if (call.payload.mode === 'claim_evidence') return { matches: (call.payload.claims as {id: string}[]).map(claim => ({claimId: claim.id,
+      citations: (call.payload.evidence as {id: string; text: string}[]).map(entry => ({evidenceId: entry.id, quote: entry.text}))})) };
+    if (call.payload.mode === 'claim_assessment') {
+      const entries = call.payload.evidence as {id: string; text: string}[];
+      return {assessments: (call.payload.claims as {id: string}[]).map(claim => ({claimId: claim.id, status: 'supported',
+        reason: call.payload.assessmentPhase === 'partial' ? 'р'.repeat(445) : 'Все оценки учтены.',
+        citations: call.payload.assessmentPhase === 'partial' ? [{evidenceId: entries[0]!.id, quote: entries[0]!.text}] : [], editorialNotes: []}))};
+    }
+    return mockReply(call.profile, call.payload);
+  });
+  await f.worker.runNext();
+  const job = f.store.job(f.first.id)!; assert.equal(job.state, 'draft', job.error ?? '');
+  const merges = f.calls.filter(call => call.payload.assessmentPhase === 'combine'); assert.ok(merges.length > 0);
+  for (const call of merges) {
+    const system = (call.body.messages as {role: string; content: string}[]).find(message => message.role === 'system')!.content;
+    assert.ok(!system.includes('p'.repeat(8241)));
+    assert.ok(system.includes(instructions));
+    assert.ok((call.payload.partialAssessments as {reason: string}[]).some(partial => partial.reason === 'р'.repeat(445)));
+  }
+  assert.ok(f.calls.every(call => Math.ceil(Buffer.byteLength(JSON.stringify(call.body)) / 2) + Number(call.body.max_tokens) <= 8000));
+  assert.deepEqual(job.work.full, preserved); assert.equal(job.work.short, summary);
+  assert.ok(!f.calls.some(call => call.profile === 'stage_generation' || call.profile === 'summarization'));
 });

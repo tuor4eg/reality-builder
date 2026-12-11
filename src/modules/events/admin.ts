@@ -43,6 +43,20 @@ export const eventAdminRoutes: FastifyPluginAsync<{
     });
   });
   const timezones = ['UTC', ...Intl.supportedValuesOf('timeZone')];
+  app.get<{ Params: { id: string } }>('/:id/delete', async (request, reply) => {
+    const owner = service.event(id(request.params.id));
+    return reply.viewAsync('admin/event-delete.ejs', {
+      title: 'Удалить событие', currentPage: 'events', owner, reason: service.deletionReason(owner.id),
+      csrf: csrf(request.headers.cookie),
+    });
+  });
+  app.post<{ Params: { id: string }; Body: Form }>('/:id/delete', async (request, reply) => {
+    if (request.body.confirmation !== 'delete') throw new LifecycleError('Подтвердите удаление события');
+    const revision = Number(request.body.updatedAt);
+    if (!Number.isSafeInteger(revision)) throw new LifecycleError('Некорректная версия события');
+    service.deleteEvent(id(request.params.id), revision);
+    return reply.redirect('/admin/events');
+  });
   app.get('/new', async (request, reply) => reply.viewAsync('admin/event-form.ejs', {
     title: 'Добавить событие', currentPage: 'events', action: '/admin/events',
     value: { title: '', description: '', timezone: 'UTC', startsAt: null, endsAt: null, publicationAt: null, autoPublish: true },

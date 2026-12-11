@@ -59,7 +59,7 @@
   .admin-theme label { @apply min-w-0 text-sm font-medium leading-5 text-stone-700; }
   .admin-theme input[type="checkbox"], .admin-theme input[type="radio"] { @apply mr-1 size-4 align-middle accent-stone-950; }
   .admin-theme .button,
-  .admin-theme button:not([data-stage-handle]):not(.underline) {
+  .admin-theme :where(button:not([data-stage-handle]):not(.underline):not(.table-action)) {
     @apply inline-flex min-h-10 w-fit max-w-full items-center justify-center gap-2 rounded-md bg-stone-950 px-4 py-2 text-sm font-medium leading-5 text-white shadow-xs transition-colors hover:bg-stone-800 disabled:pointer-events-none disabled:opacity-50;
   }
   .admin-theme .button.w-full { @apply w-full; }
@@ -102,3 +102,26 @@
 .public-progress::-webkit-progress-bar { background: #e7e5e4; }
 .public-progress::-webkit-progress-value { background: #44403c; border-radius: 999px; }
 .public-progress::-moz-progress-bar { background: #44403c; border-radius: 999px; }
+
+@layer components {
+  .table-actions { @apply flex flex-wrap items-center gap-2; }
+  .admin-theme :is(a, button).table-action {
+    @apply inline-flex size-10 min-h-10 min-w-10 shrink-0 items-center justify-center rounded-md border border-stone-200 bg-white p-0 text-stone-600 shadow-xs transition-colors hover:border-stone-300 hover:bg-stone-100 hover:text-stone-950;
+  }
+  .admin-theme :is(a, button).table-action-danger { @apply text-red-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700; }
+  .admin-theme [data-stage-handle].table-action { @apply cursor-grab text-stone-400 active:cursor-grabbing; }
+  .admin-tooltip {
+    @apply pointer-events-none fixed z-50 max-w-[calc(100vw-1rem)] rounded-md bg-stone-950 px-3 py-2 text-xs font-medium leading-5 text-white shadow-lg;
+  }
+  .admin-tooltip[hidden] { display: none; }
+  .admin-dialog {
+    @apply m-auto w-[calc(100%-2rem)] max-w-lg rounded-xl border border-stone-200 bg-white p-6 text-stone-950 shadow-xl;
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+  }
+  .admin-dialog::backdrop { background: rgb(12 10 9 / 45%); backdrop-filter: blur(3px); }
+  .admin-dialog-header { @apply flex items-center justify-between gap-5; }
+  .admin-dialog [data-delete-content] > h2 { @apply mt-4 text-base; }
+  .admin-theme .admin-dialog .admin-dialog-cancel { @apply border border-stone-200 bg-white text-stone-700 hover:bg-stone-100; }
+  .admin-theme .admin-dialog button[type="submit"], .admin-theme .admin-dialog .admin-delete-confirm { @apply bg-red-600 hover:bg-red-700; }
+}

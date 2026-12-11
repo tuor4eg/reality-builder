@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { parseClaimAssessments, parseClaimEvidence, parseClaimExtraction, parseCoverageReview, parseExtractionReview } from '../src/modules/results/claim-validation.ts';
+import { parseClaimAssessments, parseClaimEvidence, parseClaimExtraction, parseCoverageReview, parseExtractionReview, parseStandardReview } from '../src/modules/results/claim-validation.ts';
 import { assertPublicText, validateFull } from '../src/modules/results/validation.ts';
 import type { EvidenceText, GroundedClaim, Meaning, FullResult } from '../src/modules/results/types.ts';
 
@@ -90,4 +90,29 @@ test('extraction objections validate exact unit anchors and claim ownership; leg
   for (const override of [{ unitId: 'unknown' }, { inputQuote: 'Invented quote' }, { claimIds: ['c2'] }, { claimIds: ['c1', 'c1'] }, { claimIds: ['unknown'] }]) assert.throws(() => parse({ ...finding, ...override }));
   assert.throws(() => parse({ code: 'coverage', message: 'Partial anchor.', unitId: 'u1' }));
   assert.equal(parse({ code: 'privacy', message: 'Private information.' }).accepted, false);
+});
+
+
+test('standard ignores empty optional notes and empty explanations of explicit non-violations', () => {
+  for (const editorialNotes of [undefined, null, [], ['', '  ', null, ' Полезное замечание. ']]) {
+    const result = parseStandardReview({ violations: [
+      { code: 'coverage', violation: false, message: '' },
+      { code: 'addition', severity: 'editorial', message: '  ' },
+      { code: 'distortion', status: 'no_violation' },
+    ], editorialNotes }, 100);
+    assert.equal(result.accepted, true);
+    assert.deepEqual(result.reasons, []);
+    assert.deepEqual(result.editorialNotes, Array.isArray(editorialNotes) && editorialNotes.length ? ['Полезное замечание.'] : []);
+  }
+});
+
+test('blank optional metadata never hides a material violation or a missing violations contract', () => {
+  const result = parseStandardReview({ violations: [
+    { code: 'privacy', violation: true, severity: 'material', message: 'Опубликованы личные данные.' },
+    { code: 'coverage', violation: false, message: '' },
+  ], editorialNotes: ['', null] }, 100);
+  assert.equal(result.accepted, false);
+  assert.deepEqual(result.reasons, ['Опубликованы личные данные.']);
+  assert.throws(() => parseStandardReview({ violations: [{ code: 'privacy', violation: true, severity: 'material', message: '' }], editorialNotes: [] }, 100), /непустое message/);
+  assert.throws(() => parseStandardReview({ editorialNotes: [] }, 100), /массив/);
 });

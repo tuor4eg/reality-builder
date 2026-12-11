@@ -1,5 +1,6 @@
 <%- include('header', { title, currentPage }) %>
 <a href="/admin/events/new" class="button mt-6 inline-block">Добавить событие</a>
+<a href="/admin/events/import" class="button mt-6 ml-3 inline-block">Импорт JSON</a>
 <div class="mt-6 overflow-x-auto rounded-lg border border-stone-200 bg-white">
 <table class="w-full text-left text-sm">
 <thead class="border-b bg-stone-100"><tr>
@@ -12,7 +13,11 @@
 <td class="p-4"><%= item.state %><%= item.paused ? ' · Приостановлено' : '' %></td>
 <td class="whitespace-nowrap p-4"><%= localTime(item.startsAt, item.timezone).replace('T', ' ') %></td>
 <td class="p-4"><%= item.timezone %></td>
-<td class="p-4"><% if (item.state !== 'completed') { %><a class="underline" href="/admin/events/<%= item.id %>/edit">Изменить</a><% } else { %><a class="underline" href="/admin/events/<%= item.id %>">Просмотреть</a><% } %></td>
+<td class="p-4"><div class="table-actions">
+<%- include('table-action', { control: { href: '/admin/events/' + item.id + (item.state === 'completed' ? '' : '/edit'), label: item.state === 'completed' ? 'Просмотреть событие' : 'Изменить событие', icon: item.state === 'completed' ? 'view' : 'edit' } }) %>
+<%- include('table-action', { control: { href: '/admin/events/' + item.id + '/export', label: 'Экспорт конфигурации', icon: 'export' } }) %>
+<%- include('table-action', { control: { href: '/admin/events/' + item.id + '/delete', deleteUrl: '/admin/events/' + item.id + '/delete', label: 'Удалить событие', icon: 'delete', danger: true } }) %>
+</div></td>
 </tr>
 <% } %>
 <% if (!items.length) { %><tr><td class="p-4 text-stone-600" colspan="5">Событий пока нет.</td></tr><% } %>

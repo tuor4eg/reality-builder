@@ -24,7 +24,7 @@
 <label>Название<input class="field" name="name" value="<%= channel.name %>" maxlength="100" required></label>
 <label>Chat ID или @username<input class="field" name="destination" value="<%= channel.destination %>" required></label>
 <label><input name="enabled" type="checkbox" <%= channel.enabled ? 'checked' : '' %>> Включён</label>
-<div class="flex flex-wrap gap-3 sm:col-span-2"><button class="button" name="action" value="save">Сохранить</button><button class="underline" name="action" value="check" formnovalidate>Проверить канал и права</button><button class="underline" name="action" value="delete" formnovalidate>Удалить</button></div>
+<div class="flex flex-wrap gap-3 sm:col-span-2"><button class="button" name="action" value="save">Сохранить</button><button class="underline" name="action" value="check" formnovalidate>Проверить канал и права</button><button class="underline" name="action" value="delete" formnovalidate data-confirm-message="Удалить «<%= channel.name %>»? Это действие нельзя отменить.">Удалить</button></div>
 </form>
 <form method="post" class="mt-5 grid gap-4"><input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="id" value="<%= channel.id %>">
 <label>Тестовое сообщение<textarea class="field" name="text" maxlength="20000" required>Тестовая публикация Reality Builder.</textarea></label>

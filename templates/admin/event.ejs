@@ -10,11 +10,13 @@
 <button class="button" name="action" value="<%= owner.paused ? 'resume' : 'pause' %>"><%= owner.paused ? 'Возобновить' : 'Приостановить' %></button>
 <% } %>
 </form>
+<p class="mt-4"><a class="text-red-700 underline" data-delete-url="/admin/events/<%= owner.id %>/delete" href="/admin/events/<%= owner.id %>/delete">Удалить событие</a></p>
 <p class="mt-4"><%= owner.description %> · <%= owner.timezone %></p>
 <% if (owner.state !== 'completed') { %>
 <a href="/admin/events/<%= owner.id %>/edit" class="mt-4 inline-block underline">Изменить событие</a>
 <a href="/admin/mailings/events/<%= owner.id %>" class="mt-4 ml-4 inline-block underline">Уведомления</a>
 <% } %>
+<p class="mt-4"><a class="underline" href="/admin/events/<%= owner.id %>/export">Экспорт конфигурации JSON</a></p>
 <p class="mt-5"><a class="underline" href="/admin/events/<%= owner.id %>/result">Финальный результат: состояние, настройки и публикация</a></p>
 <div class="mt-8 flex flex-wrap items-center justify-between gap-4">
 <h2 class="text-2xl font-semibold">Этапы</h2>
@@ -39,8 +41,8 @@
 <tr class="border-b last:border-0" data-stage-id="<%= item.id %>">
 <td class="p-4 font-semibold"><div class="flex items-center gap-3">
 <% if (['draft', 'announced', 'active'].includes(owner.state)) { %>
-<button type="button" class="touch-none cursor-grab select-none rounded border px-2 py-1 disabled:cursor-wait"
-  data-stage-handle aria-label="Переместить этап «<%= item.title %>»" title="Перетащите для изменения порядка. Клавиши ↑ и ↓ перемещают этап.">⠿</button>
+<button type="button" class="table-action touch-none cursor-grab select-none disabled:cursor-wait"
+  data-stage-handle aria-label="Переместить этап «<%= item.title %>»" data-tooltip="Переместить этап: перетащите или используйте ↑ и ↓"><%- include('icon', { name: 'drag' }) %></button>
 <% } %>
 <span><%= item.title %></span>
 </div></td>
@@ -54,19 +56,20 @@
 <% } %>
 </td>
 <td class="p-4">Лимит <%= item.maxLength %><br>Автопубликация<br><%= item.autoPublish === null ? 'как у события' : item.autoPublish ? 'включена' : 'выключена' %></td>
-<td class="p-4"><a class="underline" href="/admin/events/<%= owner.id %>/stages/<%= item.id %>/submissions">Ответы</a><br>
-Подтверждено <%= item.submissionCounts.total %><br>Принято <%= item.submissionCounts.accepted %><br>Исключено <%= item.submissionCounts.excluded %></td>
-<td class="p-4">
-<% if (item.state === 'closed') { %><a class="mb-3 block underline" href="/admin/events/<%= owner.id %>/stages/<%= item.id %>/result">Результат</a><% } %>
-<a class="underline" href="/admin/events/<%= owner.id %>/stages/<%= item.id %>/edit"><%= owner.state === 'completed' ? 'Просмотреть' : 'Изменить' %></a>
+<td class="p-4">Подтверждено <%= item.submissionCounts.total %><br>Принято <%= item.submissionCounts.accepted %><br>Исключено <%= item.submissionCounts.excluded %></td>
+<td class="p-4"><div class="table-actions">
+<%- include('table-action', { control: { href: '/admin/events/' + owner.id + '/stages/' + item.id + '/submissions', label: 'Ответы этапа', icon: 'answers' } }) %>
+<% if (item.state === 'closed') { %><%- include('table-action', { control: { href: '/admin/events/' + owner.id + '/stages/' + item.id + '/result', label: 'Результат этапа', icon: 'result' } }) %><% } %>
+<%- include('table-action', { control: { href: '/admin/events/' + owner.id + '/stages/' + item.id + '/edit', label: owner.state === 'completed' ? 'Просмотреть этап' : 'Изменить этап', icon: owner.state === 'completed' ? 'view' : 'edit' } }) %>
 <% if (editable || canOpen || canClose) { %>
-<form class="mt-3 grid gap-3" method="post" action="/admin/events/<%= owner.id %>/stages/<%= item.id %>/action">
+<form class="table-actions" method="post" action="/admin/events/<%= owner.id %>/stages/<%= item.id %>/action">
 <input type="hidden" name="csrf" value="<%= csrf %>">
-<% if (editable) { %><button class="text-left underline" name="action" value="delete">Удалить</button><% } %>
-<% if (canOpen) { %><button class="text-left underline" name="action" value="open">Открыть досрочно</button><% } %>
-<% if (canClose) { %><button class="text-left underline" name="action" value="close">Закрыть досрочно</button><% } %>
+<% if (editable) { %><%- include('table-action', { control: { label: 'Удалить этап', icon: 'delete', danger: true, action: 'delete', confirm: 'Удалить этап «' + item.title + '»? Это действие нельзя отменить.' } }) %><% } %>
+<% if (canOpen) { %><%- include('table-action', { control: { label: 'Открыть досрочно', icon: 'open', action: 'open' } }) %><% } %>
+<% if (canClose) { %><%- include('table-action', { control: { label: 'Закрыть досрочно', icon: 'close', action: 'close' } }) %><% } %>
 </form>
 <% } %>
+</div>
 </td></tr>
 <% } %>
 <% if (!items.length) { %><tr><td class="p-4 text-stone-600" colspan="6">Этапов пока нет.</td></tr><% } %>

@@ -15,7 +15,7 @@
 <label>URL<input class="field" name="url" type="url" required maxlength="2000" value="<%= link.url %>"></label>
 <label>Порядок<input class="field" name="position" type="number" min="0" max="1000000" required value="<%= link.position %>"></label>
 <label class="self-center"><input name="enabled" type="checkbox" <%= link.enabled ? 'checked' : '' %>> Доступна для участия</label>
-<div class="flex flex-wrap gap-3 sm:col-span-2"><button class="button" name="action" value="save">Сохранить ссылку</button><button class="underline" name="action" value="delete" formnovalidate>Удалить</button></div>
+<div class="flex flex-wrap gap-3 sm:col-span-2"><button class="button" name="action" value="save">Сохранить ссылку</button><button class="underline" name="action" value="delete" formnovalidate data-confirm-message="Удалить «<%= link.name %>»? Это действие нельзя отменить.">Удалить</button></div>
 </form>
 <% } %>
 <h3 class="mt-8 font-semibold">Добавить транспорт</h3>

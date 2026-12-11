@@ -1,8 +1,8 @@
 import { publicFull } from '../results/validation.ts';
 import { randomUUID } from 'node:crypto';
-import { and, asc, eq, ne, inArray } from 'drizzle-orm';
+import { and, asc, eq, ne, inArray, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { events, stages, llmModerationCache, publishedStageResults } from '../../db/schema.ts';
+import { events, stages, llmModerationCache, publishedStageResults, eventResults, eventMailingPolicies, mailings } from '../../db/schema.ts';
 
 export type Event = typeof events.$inferSelect;
 export type Stage = typeof stages.$inferSelect;
@@ -81,6 +81,24 @@ export function createEventService(db: BetterSQLite3Database, clock = Date.now) 
     }
   }
 
+  function deletionReason(id: number) {
+    event(id);
+    const linked = db.get<{ protected: number }>(sql`SELECT (
+      EXISTS (SELECT 1 FROM event_participants WHERE event_id = ${id}) OR
+      EXISTS (SELECT 1 FROM mailings WHERE event_id = ${id} OR stage_id IN (SELECT id FROM stages WHERE event_id = ${id})) OR
+      EXISTS (SELECT 1 FROM bot_actions WHERE event_id = ${id} OR stage_id IN (SELECT id FROM stages WHERE event_id = ${id})) OR
+      EXISTS (SELECT 1 FROM submissions WHERE stage_id IN (SELECT id FROM stages WHERE event_id = ${id})) OR
+      EXISTS (SELECT 1 FROM submission_drafts WHERE stage_id IN (SELECT id FROM stages WHERE event_id = ${id})) OR
+      EXISTS (SELECT 1 FROM stage_result_jobs WHERE stage_id IN (SELECT id FROM stages WHERE event_id = ${id})) OR
+      EXISTS (SELECT 1 FROM published_stage_results WHERE stage_id IN (SELECT id FROM stages WHERE event_id = ${id})) OR
+      EXISTS (SELECT 1 FROM llm_moderation_usage WHERE stage_id IN (SELECT id FROM stages WHERE event_id = ${id})) OR
+      EXISTS (SELECT 1 FROM llm_rejected_answers WHERE stage_id IN (SELECT id FROM stages WHERE event_id = ${id})) OR
+      EXISTS (SELECT 1 FROM llm_moderation_cache WHERE event_id = ${id}) OR
+      EXISTS (SELECT 1 FROM event_results WHERE event_id = ${id} AND (work IS NOT NULL OR published IS NOT NULL OR lease_owner IS NOT NULL))
+    ) AS protected`)!;
+    return linked.protected ? 'Удаление недоступно: у события есть участники, ответы, обработка результатов, история рассылок или связанные действия. Эти данные необходимо сохранить.' : '';
+  }
+
   // Subscribers run after commit. A future durable delivery mechanism can consume transitions separately.
   const listeners = new Set<(transition: Transition) => void>();
   function notify(transitions: Transition[]) {
@@ -129,6 +147,19 @@ export function createEventService(db: BetterSQLite3Database, clock = Date.now) 
       return () => { listeners.delete(listener); };
     },
     list() { return db.select().from(events).orderBy(asc(events.startsAt)).all(); },
+    deletionReason,
+    deleteEvent(id: number, expectedUpdatedAt: number) {
+      db.transaction(() => {
+        const owner = event(id);
+        requireCondition(owner.updatedAt === expectedUpdatedAt, 'Событие изменилось. Откройте подтверждение удаления заново');
+        const reason = deletionReason(id);
+        requireCondition(!reason, reason);
+        db.delete(eventResults).where(eq(eventResults.eventId, id)).run();
+        db.delete(eventMailingPolicies).where(eq(eventMailingPolicies.eventId, id)).run();
+        db.delete(stages).where(eq(stages.eventId, id)).run();
+        db.delete(events).where(eq(events.id, id)).run();
+      }, { behavior: 'immediate' });
+    },
     createEvent(input: EventInput) {
       return db.transaction(() => {
         text(input.title, 'Укажите название', 200);
@@ -167,6 +198,14 @@ export function createEventService(db: BetterSQLite3Database, clock = Date.now) 
           db.delete(llmModerationCache).where(eq(llmModerationCache.eventId, id)).run();
         }
         return db.update(events).set({ ...values, updatedAt: clock() }).where(eq(events.id, id)).returning().get()!;
+      }, { behavior: 'immediate' });
+    },
+    returnToDraft(id: number) {
+      db.transaction(() => {
+        const owner = event(id);
+        requireCondition(owner.state === 'announced' && owner.startsAt > clock() && listStages(id).every((item) => item.state === 'pending' && item.opensAt > clock()), 'В черновик можно вернуть только ещё не начавшееся событие');
+        requireCondition(!db.select({ id: mailings.id }).from(mailings).where(eq(mailings.eventId, id)).get(), 'У анонсированного события есть история рассылок. Возврат в черновик запрещён');
+        db.update(events).set({ state: 'draft', updatedAt: clock() }).where(eq(events.id, id)).run();
       }, { behavior: 'immediate' });
     },
     announce(id: number) {

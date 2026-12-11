@@ -1,0 +1,17 @@
+<%- include('header', { title, currentPage }) %>
+<a class="mt-4 inline-block underline" href="/admin/events/<%= owner.id %>">К событию</a>
+<div data-delete-content>
+<h2 class="mt-6 text-xl font-semibold"><%= owner.title %></h2>
+<% if (reason) { %>
+<p class="mt-4" role="alert"><%= reason %></p>
+<% } else { %>
+<p class="mt-4">Событие, его этапы и настройки будут удалены без возможности восстановления.</p>
+<form class="mt-6 grid gap-4" method="post" action="/admin/events/<%= owner.id %>/delete">
+<input type="hidden" name="csrf" value="<%= csrf %>">
+<input type="hidden" name="updatedAt" value="<%= owner.updatedAt %>">
+<label><input type="checkbox" name="confirmation" value="delete" required> Подтверждаю удаление события «<%= owner.title %>»</label>
+<div class="flex gap-4"><button class="button" type="submit">Удалить событие</button><a class="button admin-dialog-cancel" data-dialog-close href="/admin/events/<%= owner.id %>">Отмена</a></div>
+</form>
+<% } %>
+</div>
+<%- include('footer') %>

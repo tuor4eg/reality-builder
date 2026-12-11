@@ -17,6 +17,7 @@
     "db:migrate": "node --env-file-if-exists=.env src/db/migrate.ts",
     "start": "node --env-file-if-exists=.env dist/main.js",
     "build:assets": "npm run build:css && node -e \"require('node:fs').cpSync('assets/scripts', 'dist/assets', { recursive: true })\"",
+    "event:configure": "node --env-file-if-exists=.env src/event-config/cli.ts",
     "dev:fixtures": "node src/dev/cli.ts create",
     "dev:fixtures:clean": "node src/dev/cli.ts clean"
   },

@@ -1,3 +1,4 @@
+import { eventConfigurationAdminRoutes } from '../../event-config/admin.ts';
 import { eventResultAdminRoutes } from '../results/event-admin.ts';
 import type { EventResultService } from '../results/event-result.ts';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -154,6 +155,10 @@ export const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, options
     csrf: (cookie) => findSession({ headers: { cookie } } as FastifyRequest)!.csrf,
   });
 
+  await app.register(eventConfigurationAdminRoutes, {
+    prefix: '/events', db, dataDir: config.dataDir,
+    csrf: (cookie) => findSession({ headers: { cookie } } as FastifyRequest)!.csrf,
+  });
   await app.register(eventAdminRoutes, {
     prefix: '/events',
     service: options.eventService,

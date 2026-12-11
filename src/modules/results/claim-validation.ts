@@ -138,17 +138,29 @@ export function parseExtractionReview(raw: unknown, units: TextUnit[], claims: G
   return { ...parsed, findings };
 }
 
+export function parseEditorialNotes(raw: unknown, maximum: number): string[] {
+  if (raw === undefined || raw === null) return [];
+  return array(raw, maximum).flatMap((note) => {
+    if (note === null) return [];
+    ensure(typeof note === 'string', 'Редакторские замечания должны быть строками');
+    const value = note.trim();
+    return value ? [value] : [];
+  });
+}
+
 export function parseStandardReview(raw: unknown, maximum: number) {
   const value = record(raw);
-  const notes = array(value.editorialNotes, maximum).map(text);
+  const notes = parseEditorialNotes(value.editorialNotes, maximum);
   const violations = array(value.violations, maximum).filter(entry => {
     const row = record(entry);
     if (row.violation === false || row.severity === 'editorial' || row.status === 'no_violation') {
-      notes.push(text(row.message));
+      // An explicit non-violation does not require an explanatory message.
+      if (typeof row.message === 'string' && row.message.trim()) notes.push(row.message.trim());
       return false;
     }
     ensure(row.violation === true && row.severity === 'material', 'Блокирующее замечание требует violation=true и severity=material');
     ensure(['coverage', 'link', 'privacy', 'unsafe', 'distortion', 'addition'].includes(String(row.code)), 'Неизвестный тип нарушения');
+    ensure(typeof row.message === 'string' && row.message.trim().length > 0, 'Существенное нарушение должно содержать непустое message');
     return true;
   });
   return { accepted: violations.length === 0, reasons: violations.map(entry => text(record(entry).message)), editorialNotes: notes, raw: value };

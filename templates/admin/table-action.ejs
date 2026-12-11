@@ -1,0 +1,5 @@
+<% if (control.href) { %>
+<a class="table-action<%= control.danger ? ' table-action-danger' : '' %>" href="<%= control.href %>" aria-label="<%= control.label %>" data-tooltip="<%= control.label %>" <% if (control.deleteUrl) { %>data-delete-url="<%= control.deleteUrl %>"<% } %>><%- include('icon', { name: control.icon }) %></a>
+<% } else { %>
+<button class="table-action<%= control.danger ? ' table-action-danger' : '' %>" type="<%= control.type || 'submit' %>" <% if (control.action) { %>name="action" value="<%= control.action %>"<% } %> aria-label="<%= control.label %>" data-tooltip="<%= control.label %>" <% if (control.confirm) { %>data-confirm-message="<%= control.confirm %>"<% } %>><%- include('icon', { name: control.icon }) %></button>
+<% } %>

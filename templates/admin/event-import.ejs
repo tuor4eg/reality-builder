@@ -1,0 +1,38 @@
+<%- include('header', { title, currentPage }) %>
+<a class="mt-4 inline-block underline" href="/admin/events">Все события</a>
+<% if (error) { %><p role="alert" class="mt-4"><%= error %></p><% } %>
+<% if (!preview) { %>
+<p class="mt-5 text-stone-600">Загрузите конфигурацию события. Сначала будут проверены данные и показаны изменения; запись произойдёт только после подтверждения.</p>
+<form class="mt-6 grid gap-4" method="post" action="/admin/events/import/preview" data-config-upload>
+<input type="hidden" name="csrf" value="<%= csrf %>">
+<label>JSON-файл конфигурации<input class="field" type="file" accept=".json,application/json" data-config-file required></label>
+<textarea name="config" data-config-content hidden></textarea>
+<p class="text-sm text-stone-500">До 256 КиБ. Участники, ответы и результаты не импортируются.</p>
+<p role="alert" data-upload-error hidden></p>
+<button class="button" type="submit">Проверить и посмотреть изменения</button>
+<noscript><p>Для чтения JSON-файла включите JavaScript. Можно также использовать CLI импорта.</p></noscript>
+</form>
+<% } else { const config = preview.config; const report = preview.report; %>
+<section class="mt-6"><h2 class="text-xl font-semibold"><%= report.created ? 'Создать новое событие' : 'Обновить существующее событие' %></h2>
+<p class="mt-3 font-semibold"><%= config.event.title %> · <%= config.event.slug %></p>
+<p class="mt-3 whitespace-pre-wrap break-words"><%= config.event.description %></p>
+<p class="mt-3">Часовой пояс: <%= config.event.timezone %> · Режим проверки: <%= config.reviewMode %></p>
+<p class="mt-3">Начало: <%= config.event.startsAt %> · Завершение: <%= config.event.endsAt %> · Финальная публикация: <%= config.event.publicationAt %></p>
+<h3 class="mt-6 font-semibold">Изменения</h3>
+<% if (report.changes.length) { %><ul class="mt-3 list-disc space-y-2 pl-5"><% for (const change of report.changes) { %><li><%= change %></li><% } %></ul><% } else { %><p class="mt-3">Изменений нет.</p><% } %>
+<% for (const warning of report.warnings) { %><p class="mt-4 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm"><%= warning %></p><% } %>
+<p class="mt-4">Событие останется черновиком. Подключение LLM, состояние доставки и получатели не меняются. Импорт не запускает генерацию и рассылки.</p>
+<div class="mt-6 overflow-x-auto"><table><thead><tr><th>Этап</th><th>Начало · <%= config.event.timezone %></th><th>Закрытие</th><th>Лимит</th></tr></thead><tbody>
+<% for (const stage of report.stages) { %><tr><td><%= stage.position %>. <%= stage.title %></td><td class="whitespace-nowrap"><%= localTime(stage.opensAt, config.event.timezone).replace('T', ' ') %></td><td class="whitespace-nowrap"><%= localTime(stage.closesAt, config.event.timezone).replace('T', ' ') %></td><td><%= stage.maxLength %></td></tr><% } %>
+</tbody></table></div>
+<details class="mt-6 rounded-md border p-4"><summary>Все задания, инструкции и настройки</summary><pre class="mt-4 whitespace-pre-wrap break-words"><%= JSON.stringify(config, null, 2) %></pre></details>
+<form class="mt-6 grid gap-4" method="post" action="/admin/events/import/apply">
+<input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="previewToken" value="<%= previewToken %>">
+<label><input type="checkbox" name="confirmation" value="import" required> Подтверждаю изменения события и перечисленных глобальных настроек</label>
+<div class="flex flex-wrap gap-3"><button class="button" type="submit">Импортировать как черновик</button><a class="button" href="/admin/events/import">Отмена</a></div>
+</form>
+<p class="mt-3 text-sm text-stone-500">Предпросмотр действует 10 минут и привязан к этой сессии. При изменении настроек нужно загрузить файл заново.</p>
+</section>
+<% } %>
+<script src="/assets/event-import.js" defer></script>
+<%- include('footer') %>

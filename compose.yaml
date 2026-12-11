@@ -1,6 +1,8 @@
 services:
   app:
+    image: ${IMAGE:-ghcr.io/tuor4eg/reality-builder:latest}
     build: .
+    restart: unless-stopped
     environment:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
