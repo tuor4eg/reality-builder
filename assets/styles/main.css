@@ -1,0 +1,104 @@
+@import "tailwindcss" source(none);
+@source "../../templates";
+
+@layer components {
+  .field { @apply mt-1 block w-full rounded border border-slate-300 bg-white p-2; }
+  .button { @apply rounded bg-slate-900 px-4 py-2 text-white; }
+}
+
+[data-stage-id][data-dragging] {
+  @apply bg-slate-100;
+}
+
+@layer components {
+  .admin-theme {
+    background: linear-gradient(180deg, #f7f4ef 0%, #f3f0ea 45%, #ece9e2 100%);
+    @apply text-stone-950;
+  }
+  .admin-shell { @apply mx-auto w-full max-w-screen-2xl px-4 py-6 sm:px-6 lg:px-8; }
+  .admin-header { @apply mb-5 flex flex-wrap items-center justify-between gap-5; }
+  .admin-brand { @apply inline-flex items-center gap-3 rounded-md; }
+  .admin-brand-mark { @apply flex size-11 shrink-0 items-center justify-center rounded-xl bg-stone-950 text-sm font-bold tracking-tight text-white shadow-sm; }
+  .admin-brand-name { @apply block text-lg font-semibold tracking-tight; }
+  .admin-brand-caption { @apply mt-0.5 block text-xs text-stone-500; }
+  .admin-workspace { @apply grid min-w-0 items-start gap-5; }
+  .admin-workspace-with-sidebar { @apply lg:grid-cols-[230px_minmax(0,1fr)]; }
+  .admin-top-nav { @apply flex flex-wrap items-center gap-1.5; }
+  .admin-top-nav a { @apply inline-flex min-h-9 items-center justify-center rounded-md border border-stone-200 bg-white px-3 py-2 text-xs font-medium text-stone-700 shadow-xs transition-colors hover:bg-stone-50 hover:text-stone-950; }
+  .admin-top-nav a[aria-current="page"] { @apply border-stone-950 bg-stone-950 text-white hover:bg-stone-800; }
+  .admin-sidebar { @apply min-w-0 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto; }
+  .admin-theme .admin-menu { @apply rounded-lg border border-stone-200 bg-white p-3 shadow-sm; }
+  .admin-desktop-menu { @apply hidden lg:block; }
+  .admin-mobile-menu { @apply lg:hidden; }
+  .admin-menu > summary { @apply px-2 py-2; }
+  .admin-menu[open] > summary { @apply mb-3 border-b border-stone-100; }
+  .admin-nav { @apply flex flex-col gap-4; }
+  .admin-nav-group { @apply flex flex-col gap-1; }
+  .admin-nav-label { @apply mb-1 px-3 text-xs font-medium text-stone-400; }
+  .admin-nav a { @apply flex min-h-10 items-center rounded-md px-3 py-2 text-sm font-medium leading-5 text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-950; }
+  .admin-nav a[aria-current="page"] { @apply bg-stone-950 text-white hover:bg-stone-800; }
+  .admin-content { @apply min-w-0 rounded-lg border border-stone-200 bg-white p-5 shadow-sm sm:p-6; }
+  .admin-page-header { @apply border-b border-stone-100 pb-5; }
+  .admin-eyebrow { @apply mb-1.5 text-xs font-medium tracking-wide text-stone-500; }
+  .admin-theme h1 { @apply text-2xl font-semibold leading-tight tracking-tight; }
+  .admin-theme h2 { @apply tracking-tight; }
+  .admin-footer { @apply flex items-center justify-between gap-4 px-1 pt-5 text-xs text-stone-500; }
+  .admin-footer a { @apply hover:text-stone-950; }
+  .admin-auth { @apply mx-auto flex min-h-screen w-full max-w-md flex-col justify-center gap-7 px-5 py-10; }
+  .admin-auth > .admin-brand { @apply self-center; }
+  .admin-auth-card { @apply rounded-xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8; }
+  .admin-auth-back { @apply self-center text-sm text-stone-500 hover:text-stone-950; }
+
+  .admin-theme .field,
+  .admin-theme input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]),
+  .admin-theme select,
+  .admin-theme textarea {
+    @apply mt-2 block min-h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm font-normal text-stone-950 shadow-xs transition-colors placeholder:text-stone-400 hover:border-stone-300 focus:border-stone-400 focus:outline-none focus:ring-2 focus:ring-stone-900/10 disabled:cursor-not-allowed disabled:bg-stone-50 disabled:text-stone-500;
+  }
+  .admin-theme textarea { @apply min-h-28 leading-6; }
+  .admin-theme label { @apply min-w-0 text-sm font-medium leading-5 text-stone-700; }
+  .admin-theme input[type="checkbox"], .admin-theme input[type="radio"] { @apply mr-1 size-4 align-middle accent-stone-950; }
+  .admin-theme .button,
+  .admin-theme button:not([data-stage-handle]):not(.underline) {
+    @apply inline-flex min-h-10 w-fit max-w-full items-center justify-center gap-2 rounded-md bg-stone-950 px-4 py-2 text-sm font-medium leading-5 text-white shadow-xs transition-colors hover:bg-stone-800 disabled:pointer-events-none disabled:opacity-50;
+  }
+  .admin-theme .button.w-full { @apply w-full; }
+  .admin-theme button, .admin-theme summary { @apply cursor-pointer; }
+  .admin-theme :is(a, button, summary):focus-visible { @apply outline-2 outline-offset-2 outline-stone-500; }
+  .admin-theme .underline { @apply text-sm font-medium text-stone-600 no-underline underline-offset-4 hover:text-stone-950 hover:underline; }
+  .admin-content > a.underline { @apply inline-flex items-center gap-2 rounded-md border border-stone-200 px-3 py-2 text-stone-600 hover:bg-stone-50 hover:no-underline; }
+  .admin-theme table { @apply w-full text-left text-sm; }
+  .admin-theme thead { @apply border-b border-stone-200 bg-stone-50; }
+  .admin-theme th { @apply px-4 py-3 text-xs font-medium text-stone-500; }
+  .admin-theme td { @apply px-4 py-4 align-top leading-6; }
+  .admin-theme tbody tr { @apply border-stone-100 transition-colors hover:bg-stone-50/60; }
+  .admin-theme td[colspan] { @apply py-10 text-center text-stone-500; }
+  .admin-theme table .underline { @apply text-stone-700; }
+  .admin-theme dl { @apply border-stone-200; }
+  .admin-theme dt { @apply text-xs font-medium text-stone-500; }
+  .admin-theme dd { @apply mt-1 text-sm font-medium text-stone-950; }
+  .admin-theme form.grid[class*="border"] { @apply border-stone-200 bg-stone-50/40; }
+  .admin-theme form.grid h2 { @apply mt-3 border-b border-stone-200 pb-3 text-lg; }
+  .admin-theme form.grid h2:first-of-type { @apply mt-0; }
+  .admin-theme details { @apply border-stone-200 bg-stone-50/40; }
+  .admin-theme summary { @apply text-sm font-medium text-stone-700; }
+  .admin-theme pre { @apply text-xs leading-6 text-stone-600; }
+  .admin-theme [role="alert"]:not(:empty) { @apply rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700; }
+  .admin-theme [role="status"]:empty { @apply hidden; }
+  .admin-theme [role="status"]:not(:empty) { @apply rounded-md border border-stone-200 bg-stone-50 px-4 py-3 text-sm; }
+  .admin-theme [data-stage-id][data-dragging] { @apply bg-stone-100; }
+  .admin-theme [data-stage-handle] { @apply border-stone-200 bg-white text-stone-400 hover:text-stone-900; }
+  .admin-theme nav[aria-label="Профили результатов"] { @apply gap-2; }
+  .admin-theme nav[aria-label="Профили результатов"] a { @apply rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-xs hover:bg-stone-100 hover:no-underline; }
+  @media (max-width: 640px) {
+    .admin-header { @apply items-start; }
+    .admin-top-nav { @apply w-full; }
+    .admin-top-nav a { @apply flex-1; }
+    .admin-theme form.flex { @apply flex-wrap; }
+  }
+}
+
+.public-progress { appearance: none; overflow: hidden; border: 0; border-radius: 999px; background: #e7e5e4; }
+.public-progress::-webkit-progress-bar { background: #e7e5e4; }
+.public-progress::-webkit-progress-value { background: #44403c; border-radius: 999px; }
+.public-progress::-moz-progress-bar { background: #44403c; border-radius: 999px; }

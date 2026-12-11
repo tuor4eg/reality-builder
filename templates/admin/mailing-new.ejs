@@ -1,0 +1,29 @@
+<%- include('header', { title, currentPage }) %>
+<a href="/admin/mailings" class="mt-4 inline-block underline">Все рассылки</a>
+<% if (message) { %><p role="alert" class="mt-4"><%= message %></p><% } %>
+<form method="post" class="mt-6 grid gap-5 rounded-lg border border-stone-200 p-5">
+<input type="hidden" name="csrf" value="<%= csrf %>">
+<label>Текст сообщения<textarea class="field" name="text" maxlength="4000" required><%= form.text || '' %></textarea></label>
+<fieldset class="grid gap-3"><legend>Аудитория</legend>
+<label><input type="radio" name="audience" value="event" <%= form.audience === 'announcements' ? '' : 'checked' %>> Участники события с включёнными уведомлениями</label>
+<label>Событие<select class="field" name="eventId"><option value="">Не выбрано</option><% for (const owner of events) { %><option value="<%= owner.id %>" <%= String(owner.id) === form.eventId ? 'selected' : '' %>><%= owner.title %></option><% } %></select></label>
+<label><input type="radio" name="audience" value="announcements" <%= form.audience === 'announcements' ? 'checked' : '' %>> Подписанные на анонсы будущих событий</label>
+</fieldset>
+<fieldset class="grid gap-3"><legend>Личные сообщения</legend>
+<label><input type="checkbox" name="telegram" <%= form.telegram === 'on' ? 'checked' : '' %>> Telegram</label>
+<label><input type="checkbox" name="vk" <%= form.vk === 'on' ? 'checked' : '' %>> ВКонтакте</label>
+</fieldset>
+<% if (channels.length) { %><fieldset class="grid gap-3"><legend>Telegram-каналы</legend>
+<% for (const channel of channels) { %><label><input type="checkbox" name="channel_<%= channel.id %>" <%= form['channel_' + channel.id] === 'on' ? 'checked' : '' %>> <%= channel.name %></label><% } %>
+</fieldset><% } %>
+<div class="flex flex-wrap gap-3"><button class="button" name="action" value="preview">Предпросмотр</button>
+<% if (preview) { %><button class="button" name="action" value="send">Отправить</button><input type="hidden" name="confirm" value="on"><% } %>
+</div>
+</form>
+<% if (preview) { %>
+<section class="mt-6 rounded-lg border border-stone-200 p-5">
+<p>В очередь будет поставлено личных сообщений: <%= preview.personal %>. Каналов: <%= preview.channels %>.</p>
+<pre class="mt-4 whitespace-pre-wrap"><%= preview.text %></pre>
+</section>
+<% } %>
+<%- include('footer') %>

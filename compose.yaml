@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    environment:
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      VK_BOT_TOKEN: ${VK_BOT_TOKEN:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "127.0.0.1:${PUBLISHED_PORT:-3000}:3000"
+    volumes:
+      - reality-data:/app/data
+
+volumes:
+  reality-data:

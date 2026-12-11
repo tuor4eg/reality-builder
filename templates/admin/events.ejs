@@ -1,0 +1,22 @@
+<%- include('header', { title, currentPage }) %>
+<a href="/admin/events/new" class="button mt-6 inline-block">Добавить событие</a>
+<div class="mt-6 overflow-x-auto rounded-lg border border-stone-200 bg-white">
+<table class="w-full text-left text-sm">
+<thead class="border-b bg-stone-100"><tr>
+<th class="p-4">Название</th><th class="p-4">Состояние</th><th class="p-4">Начало</th><th class="p-4">Часовой пояс</th><th class="p-4">Действия</th>
+</tr></thead>
+<tbody>
+<% for (const item of items) { %>
+<tr class="border-b last:border-0">
+<td class="p-4"><a class="font-semibold underline" href="/admin/events/<%= item.id %>"><%= item.title %></a></td>
+<td class="p-4"><%= item.state %><%= item.paused ? ' · Приостановлено' : '' %></td>
+<td class="whitespace-nowrap p-4"><%= localTime(item.startsAt, item.timezone).replace('T', ' ') %></td>
+<td class="p-4"><%= item.timezone %></td>
+<td class="p-4"><% if (item.state !== 'completed') { %><a class="underline" href="/admin/events/<%= item.id %>/edit">Изменить</a><% } else { %><a class="underline" href="/admin/events/<%= item.id %>">Просмотреть</a><% } %></td>
+</tr>
+<% } %>
+<% if (!items.length) { %><tr><td class="p-4 text-stone-600" colspan="5">Событий пока нет.</td></tr><% } %>
+</tbody>
+</table>
+</div>
+<%- include('footer') %>

@@ -1,0 +1,30 @@
+<%- include('header', { title, currentPage, navSection: 'public' }) %>
+<% if (error) { %><p role="alert" class="mt-4"><%= error %></p><% } %>
+<form method="post" class="mt-6 grid gap-5 rounded-lg border border-stone-200 bg-white p-5 sm:grid-cols-2">
+<input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="action" value="settings">
+<label>Адрес публичного сайта<input class="field" name="siteUrl" type="url" maxlength="2000" placeholder="https://example.com" value="<%= config.siteUrl %>"><span class="mt-2 block text-xs text-stone-500">Для абсолютных canonical и Open Graph URL. Без пути и параметров.</span></label>
+<label>Интервал обновления, секунд<input class="field" name="refreshSeconds" type="number" min="5" max="86400" required value="<%= config.refreshSeconds %>"></label>
+<button class="button sm:col-span-2">Сохранить настройки</button>
+</form>
+<h2 class="mt-8 text-xl font-semibold">Ссылки для участия</h2>
+<p class="mt-2 text-sm text-stone-500">Общие для публичных событий. Видны только доступные ссылки. Меньший порядок отображается первым.</p>
+<% for (const link of links) { %>
+<form method="post" class="mt-4 grid gap-5 rounded-lg border border-stone-200 bg-white p-5 sm:grid-cols-2">
+<input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="id" value="<%= link.id %>">
+<label>Название<input class="field" name="name" required maxlength="100" value="<%= link.name %>"></label>
+<label>URL<input class="field" name="url" type="url" required maxlength="2000" value="<%= link.url %>"></label>
+<label>Порядок<input class="field" name="position" type="number" min="0" max="1000000" required value="<%= link.position %>"></label>
+<label class="self-center"><input name="enabled" type="checkbox" <%= link.enabled ? 'checked' : '' %>> Доступна для участия</label>
+<div class="flex flex-wrap gap-3 sm:col-span-2"><button class="button" name="action" value="save">Сохранить ссылку</button><button class="underline" name="action" value="delete" formnovalidate>Удалить</button></div>
+</form>
+<% } %>
+<h3 class="mt-8 font-semibold">Добавить транспорт</h3>
+<form method="post" class="mt-4 grid gap-5 rounded-lg border border-stone-200 bg-white p-5 sm:grid-cols-2">
+<input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="action" value="add">
+<label>Название<input class="field" name="name" required maxlength="100" placeholder="Название транспорта"></label>
+<label>URL<input class="field" name="url" type="url" required maxlength="2000" placeholder="https://example.com/join"></label>
+<label>Порядок<input class="field" name="position" type="number" min="0" max="1000000" required value="<%= links.length ? Math.min(1000000, Math.max(...links.map(link => link.position)) + 1) : 0 %>"></label>
+<label class="self-center"><input name="enabled" type="checkbox" checked> Доступна для участия</label>
+<button class="button sm:col-span-2">Добавить ссылку</button>
+</form>
+<%- include('footer') %>

@@ -1,0 +1,74 @@
+<div data-event-content data-title="<%= title %>" data-description="<%= description %>" data-canonical="<%= canonical %>" data-absolute-url="<%= absoluteUrl %>" data-refresh-seconds="<%= refreshSeconds %>">
+<% if (!event) { %>
+<section class="rounded-xl border border-stone-200 bg-white p-6 sm:p-8">
+<h1 class="text-3xl font-semibold tracking-tight"><%= notFound ? 'Событие недоступно' : 'Коллективные события' %></h1>
+<p class="mt-4 text-stone-600"><%= notFound ? 'Событие не найдено или ещё не опубликовано.' : 'Публичных событий пока нет. Здесь появятся общий прогресс и коллективные результаты.' %></p>
+</section>
+<% } else {
+const formatTime = (time) => new Intl.DateTimeFormat('ru-RU', { timeZone: event.timezone, dateStyle: 'long', timeStyle: 'short' }).format(time);
+%>
+<section>
+<p class="text-sm font-medium text-stone-500"><%= event.stateLabel %></p>
+<h1 class="mt-3 break-words text-3xl font-semibold tracking-tight sm:text-4xl"><%= event.title %></h1>
+<p class="mt-4 whitespace-pre-wrap break-words leading-7 text-stone-600"><%= event.description %></p>
+<a class="mt-4 inline-block text-sm text-stone-500 underline underline-offset-4" href="/events/<%= encodeURIComponent(event.slug) %>">Постоянная ссылка на событие</a>
+<dl class="mt-7 grid grid-cols-2 gap-4 rounded-xl border border-stone-200 bg-white p-5 sm:grid-cols-3">
+<div><dt class="text-sm text-stone-500">Этапы завершены</dt><dd class="mt-1 text-xl font-semibold"><%= event.progress.closed %> из <%= event.progress.total %></dd></div>
+<div><dt class="text-sm text-stone-500">Участники</dt><dd class="mt-1 text-xl font-semibold"><%= event.participants %></dd></div>
+<div><dt class="text-sm text-stone-500">Принятые ответы</dt><dd class="mt-1 text-xl font-semibold"><%= event.acceptedAnswers %></dd></div>
+</dl>
+<progress class="public-progress mt-4 h-2 w-full" aria-label="Прогресс по этапам" max="<%= Math.max(1, event.progress.total) %>" value="<%= event.progress.closed %>"></progress>
+</section>
+<% if (event.final) { %>
+<section id="final-result" class="mt-8 rounded-xl border border-stone-200 bg-white p-6 sm:p-8">
+<p class="text-sm text-stone-500">Итог события</p>
+<%- include('final', { final: event.final.result }) %>
+<p class="mt-6 text-sm text-stone-500">Участников: <%= event.final.statistics.participants %> · С принятыми ответами: <%= event.final.statistics.contributors %> · Принятых ответов: <%= event.final.statistics.acceptedAnswers %> · Завершено этапов: <%= event.final.statistics.completedStages %></p>
+<a class="mt-4 inline-block underline" href="#stage-results">Результаты отдельных этапов</a>
+</section>
+<% } else { %>
+<section class="mt-8 rounded-xl border border-stone-200 bg-white p-6" aria-labelledby="current-task">
+<h2 id="current-task" class="text-xl font-semibold">Текущее задание</h2>
+<% if (event.currentStage) { %>
+<h3 class="mt-4 font-medium"><%= event.currentStage.title %></h3>
+<p class="mt-3 whitespace-pre-wrap break-words leading-7"><%= event.currentStage.task %></p>
+<p class="mt-4 text-sm text-stone-500">Окончание: <time datetime="<%= new Date(event.currentStage.closesAt).toISOString() %>"><%= formatTime(event.currentStage.closesAt) %></time> · <%= event.timezone %></p>
+<% if (!event.acceptingAnswers) { %><p class="mt-3 text-sm text-stone-500">Приём ответов временно недоступен.</p><% } %>
+<% } else { %>
+<p class="mt-3 text-stone-600"><%= event.state === 'announced' ? 'Задание появится после открытия этапа.' : event.state === 'active' ? 'Сейчас нет открытого этапа.' : 'Приём ответов завершён.' %></p>
+<% if (event.state === 'announced') { %><p class="mt-3 text-sm text-stone-500">Начало события: <time datetime="<%= new Date(event.startsAt).toISOString() %>"><%= formatTime(event.startsAt) %></time> · <%= event.timezone %></p><% } %>
+<% } %>
+<% if (transports.length) { %>
+<div class="mt-5 border-t border-stone-100 pt-4"><h3 class="text-sm font-medium">Транспорты для участия</h3><div class="mt-3 flex flex-wrap gap-3">
+<% for (const link of transports) { %><a class="inline-flex rounded-md border border-stone-300 px-4 py-2 text-sm font-medium hover:bg-stone-50" href="<%= link.url %>" target="_blank" rel="noopener noreferrer"><%= link.name %> ↗&#xfe0e;</a><% } %>
+</div></div>
+<% } else if (['announced', 'active'].includes(event.state)) { %><p class="mt-5 text-sm text-stone-500">Ссылки для участия пока не опубликованы.</p><% } %>
+</section>
+<% } %>
+<% if (!event.final && ['finalizing', 'completed'].includes(event.state)) { %>
+<section class="mt-8 rounded-xl border border-stone-200 bg-white p-6"><h2 class="text-xl font-semibold">Итог события</h2><p class="mt-3 text-stone-500">Финальный результат ещё не опубликован.</p></section>
+<% } %>
+<section class="mt-10" aria-labelledby="stage-results">
+<h2 id="stage-results" class="text-2xl font-semibold tracking-tight">Результаты этапов</h2>
+<% if (!event.results.length) { %><p class="mt-4 text-stone-500">Опубликованных результатов пока нет.</p><% } else { %>
+<nav aria-label="Хронология результатов" class="mt-4 flex flex-wrap gap-3">
+<% for (const result of event.results) { %><a class="text-sm underline underline-offset-4" href="#<%= result.anchor %>"><%= result.title %></a><% } %>
+</nav>
+<% for (const result of event.results) { %>
+<article id="<%= result.anchor %>" class="mt-6 scroll-mt-5 rounded-xl border border-stone-200 bg-white p-6 sm:p-8">
+<h3 class="break-words text-xl font-semibold"><a href="/events/<%= encodeURIComponent(event.slug) %>#<%= result.anchor %>"><%= result.title %> <span class="text-stone-400" aria-label="Ссылка на результат">#</span></a></h3>
+<p class="mt-2 text-xs text-stone-500"><time datetime="<%= new Date(result.publishedAt).toISOString() %>"><%= formatTime(result.publishedAt) %></time> · Ответов: <%= result.sourceCount %> · Смыслов: <%= result.meaningCount %></p>
+<% for (const part of result.full.parts) { %>
+<div class="mt-6">
+<% if (result.full.parts.length > 1 || part.title !== result.title) { %><h4 class="font-semibold"><%= part.title %></h4><% } %>
+<% if (part.introduction) { %><p class="mt-3 whitespace-pre-wrap break-words leading-7"><%= part.introduction %></p><% } %>
+<ul class="mt-4 list-disc space-y-3 pl-5"><% for (const item of part.items) { %><li class="whitespace-pre-wrap break-words leading-7"><%= item.text %></li><% } %></ul>
+<% if (part.conclusion) { %><p class="mt-4 whitespace-pre-wrap break-words leading-7"><%= part.conclusion %></p><% } %>
+</div>
+<% } %>
+</article>
+<% } } %>
+</section>
+
+<% } %>
+</div>

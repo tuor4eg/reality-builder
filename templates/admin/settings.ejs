@@ -1,0 +1,21 @@
+<%- include('header', { title, currentPage }) %>
+    <p class="mt-3 text-stone-600">Параметры процесса загружаются из окружения при запуске. Настройки LLM хранятся в базе и применяются сразу.</p>
+    <dl class="mt-6 grid gap-px overflow-hidden rounded-xl border border-stone-200 bg-stone-200 sm:grid-cols-2">
+      <div class="bg-white p-5">
+        <dt class="text-sm text-stone-600">Адрес прослушивания</dt>
+        <dd class="mt-1 break-all font-mono"><%= host %></dd>
+      </div>
+      <div class="bg-white p-5">
+        <dt class="text-sm text-stone-600">Порт</dt>
+        <dd class="mt-1 font-mono"><%= port %></dd>
+      </div>
+      <div class="bg-white p-5">
+        <dt class="text-sm text-stone-600">Уровень логирования</dt>
+        <dd class="mt-1 font-mono"><%= logLevel %></dd>
+      </div>
+      <div class="bg-white p-5">
+        <dt class="text-sm text-stone-600">Администратор</dt>
+        <dd class="mt-1 break-all font-mono"><%= adminUsername %></dd>
+      </div>
+    </dl>
+<%- include('footer') %>

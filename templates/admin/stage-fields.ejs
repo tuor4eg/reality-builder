@@ -1,0 +1,16 @@
+<fieldset class="contents" <%= editable ? '' : 'disabled' %>>
+<label>Название<input class="field" name="title" value="<%= value.title %>" maxlength="200" required></label>
+<label class="sm:col-span-2">Описание<textarea class="field" name="description" maxlength="10000"><%= value.description %></textarea></label>
+<label class="sm:col-span-2">Задание<textarea class="field" name="task" maxlength="10000" required><%= value.task %></textarea></label>
+<label class="sm:col-span-2">Пример ответа<textarea class="field" name="example" maxlength="10000"><%= value.example ?? '' %></textarea></label>
+<label>Лимит ответа<input class="field" type="number" min="1" max="10000" name="maxLength" value="<%= value.maxLength %>" required></label>
+
+<label>Открытие · <%= owner.timezone %><input class="field" type="datetime-local" name="opensAt" value="<%= value.opensAt ? localTime(value.opensAt, owner.timezone) : '' %>" required></label>
+<label>Закрытие · <%= owner.timezone %><input class="field" type="datetime-local" name="closesAt" value="<%= value.closesAt ? localTime(value.closesAt, owner.timezone) : '' %>" required></label>
+
+</fieldset>
+<label>Публикация результата<select class="field" name="autoPublish" <%= publicationEditable ? '' : 'disabled' %>>
+<option value="inherit" <%= value.autoPublish === null ? 'selected' : '' %>>Как у события</option>
+<option value="on" <%= value.autoPublish === true ? 'selected' : '' %>>Включена</option>
+<option value="off" <%= value.autoPublish === false ? 'selected' : '' %>>Выключена</option>
+</select></label>

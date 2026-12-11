@@ -1,0 +1,104 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1796908596140,
+      "tag": "0000_sleepy_wilson_fisk",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796922967175,
+      "tag": "0001_odd_joshua_kane",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796923206051,
+      "tag": "0002_curly_stephen_strange",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796924021485,
+      "tag": "0003_light_sabretooth",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796924285195,
+      "tag": "0004_messy_charles_xavier",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796926984511,
+      "tag": "0005_oval_scorpion",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796930656160,
+      "tag": "0006_useful_red_wolf",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796930780702,
+      "tag": "0007_warm_darkhawk",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796933601491,
+      "tag": "0008_simple_wrecking_crew",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796936077759,
+      "tag": "0009_sturdy_hellfire_club",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796937199606,
+      "tag": "0010_dusty_ink",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796994343870,
+      "tag": "0011_equal_prowler",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797001925622,
+      "tag": "0012_bumpy_wind_dancer",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797002406898,
+      "tag": "0013_chilly_umar",
+      "breakpoints": true
+    }
+  ]
+}

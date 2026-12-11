@@ -1,0 +1,19 @@
+<%- include('../partials/head', { title, adminTheme: true }) %>
+<main class="admin-auth">
+  <a class="admin-brand" href="/"><span class="admin-brand-mark" aria-hidden="true">RB</span><span class="admin-brand-name">Reality Builder</span></a>
+  <section class="admin-auth-card">
+    <p class="admin-eyebrow">Панель управления</p>
+    <h1>Вход администратора</h1>
+    <p class="mt-2 text-sm text-stone-500">Войдите, чтобы управлять событиями и результатами.</p>
+    <% if (error) { %><p role="alert" class="mt-5 text-red-700"><%= error %></p><% } %>
+    <form method="post" action="/admin/login" class="mt-6 grid gap-5">
+      <input type="hidden" name="csrf" value="<%= csrf %>">
+      <label>Имя пользователя<input class="field" name="username" autocomplete="username" maxlength="64" required autofocus></label>
+      <label>Пароль<input class="field" type="password" name="password" autocomplete="current-password" maxlength="128" required></label>
+      <button class="button w-full">Войти</button>
+    </form>
+  </section>
+  <a class="admin-auth-back" href="/">← На публичный сайт</a>
+</main>
+</body>
+</html>

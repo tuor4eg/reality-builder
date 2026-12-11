@@ -1,0 +1,8 @@
+<%- include('header', { title, currentPage }) %>
+<a href="/admin/events" class="mt-4 inline-block underline">Все события</a>
+<form class="mt-6 grid gap-5 rounded-lg border border-stone-200 bg-white p-5 sm:grid-cols-2" method="post" action="<%= action %>">
+<input type="hidden" name="csrf" value="<%= csrf %>">
+<%- include('event-fields', { value, localTime, timezones, timezoneLabel }) %>
+<button class="button sm:col-span-2"><%= value.id ? 'Сохранить изменения' : 'Создать черновик' %></button>
+</form>
+<%- include('footer') %>

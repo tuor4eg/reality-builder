@@ -1,0 +1,16 @@
+<div class="sm:col-span-2" data-llm-models data-models-url="/admin/settings/llm/models">
+<label>Модель<select class="field" name="model" data-llm-model required>
+<option value="<%= profile.model %>" selected><%= profile.model %> (сохранённая)</option>
+</select></label>
+<button class="mt-2 underline disabled:opacity-50" type="button" data-load-models>Обновить список моделей</button>
+<p class="mt-2 text-sm text-stone-600">Список загружается по сохранённому Base URL.</p>
+<p class="mt-2 text-sm text-stone-600" role="status" aria-live="polite" data-models-status></p>
+</div>
+<label class="sm:col-span-2">Системный промпт<textarea class="field min-h-40" name="systemPrompt" maxlength="32000" required><%= profile.systemPrompt %></textarea></label>
+<label>Temperature<input class="field" type="number" min="0" max="2" step="any" name="temperature" value="<%= profile.temperature ?? '' %>"></label>
+<label>Top P<input class="field" type="number" min="0.000001" max="1" step="any" name="topP" value="<%= profile.topP ?? '' %>"></label>
+<p class="text-sm text-stone-600 sm:col-span-2">Пустые необязательные параметры не передаются в API.</p>
+<label>Максимум выходных токенов<input class="field" type="number" min="1" step="1" name="maxOutputTokens" value="<%= profile.maxOutputTokens %>" required></label>
+<% if (name === 'moderation') { %><p class="text-sm text-stone-600 sm:col-span-2">Профиль moderation должен возвращать JSON с полями accepted (boolean) и reason (причина отклонения).</p><% } %>
+<label class="sm:col-span-2">Формат ответа, JSON<textarea class="field font-mono" name="responseFormat" maxlength="32000"><%= profile.responseFormat === null ? '' : JSON.stringify(profile.responseFormat, null, 2) %></textarea></label>
+<label class="sm:col-span-2">Дополнительные параметры запроса, JSON<textarea class="field min-h-32 font-mono" name="extraParameters" maxlength="32000"><%= JSON.stringify(profile.extraParameters, null, 2) %></textarea></label>

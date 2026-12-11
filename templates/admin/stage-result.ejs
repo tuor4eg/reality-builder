@@ -1,0 +1,98 @@
+<%- include('header', { title, currentPage }) %>
+<a class="mt-4 inline-block underline" href="/admin/events/<%= event.id %>">К событию</a>
+<% if (job) { %>
+<dl class="mt-6 grid gap-5 rounded-lg border border-stone-200 bg-white p-5 sm:grid-cols-2">
+<div><dt>Состояние</dt><dd><%= job.state %></dd></div>
+<div><dt>Актуальность ответов</dt><dd><%= current ? 'Актуальный снимок' : 'Нужна полная обработка' %></dd></div>
+<div><dt>Ответы и покрытие</dt><dd><%= covered %> из <%= job.work.sources.length %></dd></div>
+<div><dt>Пакеты агрегации</dt><dd><%= job.work.progress.completed %> из <%= job.work.progress.total %></dd></div>
+<div><dt>Смысловые элементы</dt><dd><%= job.work.meanings.length %></dd></div>
+<div><dt>Попытки задачи / HTTP-запросы</dt><dd><%= job.attempts %> / <%= job.requests %></dd></div>
+<div><dt>Входные / выходные токены</dt><dd><%= job.promptTokens %> / <%= job.completionTokens %><%= job.usageComplete ? '' : ' · статистика неполная' %></dd></div>
+</dl>
+<% if (job.error) { %><p role="alert" class="mt-4 whitespace-pre-wrap text-red-700"><%= job.error %></p><% } %>
+<form method="post" class="mt-5 flex flex-wrap gap-4">
+<input type="hidden" name="csrf" value="<%= csrf %>">
+<button class="button" name="action" value="full">Полная обработка</button>
+<% if (current && job.work.meanings.length) { %><button class="button" name="action" value="generation">Повторить оформление</button><% } %>
+<% if (job.state === 'failed' && current) { %><button class="button" name="action" value="retry">Продолжить обработку</button><% } %>
+<% if (job.state === 'draft' && current) { %><button class="button" name="action" value="publish">Опубликовать</button><% } %>
+</form>
+<form method="post" class="mt-5 flex flex-wrap items-end gap-3">
+<input type="hidden" name="csrf" value="<%= csrf %>">
+<label>Автопубликация<select class="field" name="autoPublish">
+<option value="inherit" <%= stage.autoPublish === null ? 'selected' : '' %>>Как у события</option>
+<option value="on" <%= stage.autoPublish === true ? 'selected' : '' %>>Включена</option>
+<option value="off" <%= stage.autoPublish === false ? 'selected' : '' %>>Выключена</option>
+</select></label>
+<button class="underline" name="action" value="auto-publish">Сохранить</button>
+</form>
+<h2 class="mt-8 text-xl font-semibold">Проверки</h2>
+<% for (const check of job.work.checks) { %>
+<p class="mt-3"><%= check.kind %><% if (check.scope) { %> · <%= check.scope === 'local' ? 'Промежуточная проверка' : 'Итоговая проверка' %><% } %> · <%= check.accepted ? 'Пройдена' : 'Отклонена' %></p>
+<% for (const reason of check.reasons) { %><p class="whitespace-pre-wrap text-red-700"><%= reason %></p><% } %>
+<% if (check.editorialNotes?.length) { %>
+<details class="mt-3"><summary>Редакторские замечания — не блокируют результат</summary>
+<% for (const note of check.editorialNotes) { %><p class="mt-2 whitespace-pre-wrap text-stone-600"><%= note %></p><% } %></details>
+<% } %>
+<% if (check.claimAssessments?.length) { %>
+<details class="mt-3 rounded border border-stone-200 p-3"><summary>Утверждения и доказательства (<%= check.claimAssessments.length %>)</summary>
+<% for (const assessment of check.claimAssessments) { %>
+<div class="mt-4 border-t border-stone-100 pt-3">
+<p class="font-semibold"><%= assessment.status === 'supported' ? 'Подтверждено' : assessment.status === 'contradicted' ? 'Противоречит данным' : 'Недостаточно данных' %> · <%= assessment.claim.text %></p>
+<p class="mt-2 whitespace-pre-wrap"><%= assessment.claim.unitId?.startsWith('meaning:') ? 'Исходный смысл' : 'Фрагмент результата' %>: «<%= assessment.claim.quote %>»</p>
+<p class="mt-2 whitespace-pre-wrap"><%= assessment.reason %></p>
+<% for (const citation of assessment.citations) { %>
+<blockquote class="mt-2 whitespace-pre-wrap border-l-2 border-stone-300 pl-3"><%= citation.quote %><br><span class="text-sm text-stone-500">Источник: <%= citation.evidenceId %></span></blockquote>
+<% } %>
+<% if (assessment.editorialNotes.length) { %><p class="mt-2 text-sm text-stone-500">Редакторские замечания — не блокируют:</p>
+<% for (const note of assessment.editorialNotes) { %><p class="whitespace-pre-wrap text-stone-600"><%= note %></p><% } %><% } %>
+</div>
+<% } %></details>
+<% } %>
+<% } %>
+<% if (job.work.full) { %>
+<h2 class="mt-8 text-xl font-semibold">Рабочий результат</h2>
+<% for (const part of job.work.full.parts) { %>
+<section class="mt-4 rounded-lg border border-stone-200 bg-white p-5">
+<h3 class="font-semibold"><%= part.title %></h3>
+<p class="mt-3 whitespace-pre-wrap"><%= part.introduction ?? '' %></p>
+<ul class="mt-3 list-disc space-y-3 pl-5"><% for (const item of part.items) { %><li class="whitespace-pre-wrap"><%= item.text %></li><% } %></ul>
+<p class="mt-3 whitespace-pre-wrap"><%= part.conclusion ?? '' %></p>
+</section>
+<% } %>
+<p class="mt-4 whitespace-pre-wrap"><%= job.work.short %></p>
+<% } %>
+<details class="mt-8 rounded-lg border border-stone-200 bg-white p-5"><summary class="cursor-pointer">Исходные ответы и связи</summary>
+<% for (const meaning of job.work.meanings) { %>
+<p class="mt-4"><strong><%= meaning.id %></strong> · <%= meaning.text %><br>Ответов <%= meaning.sourceIds.length %> · ID <%= meaning.sourceIds.join(', ') %></p>
+<% } %>
+<pre class="mt-4 overflow-x-auto whitespace-pre-wrap"><%= JSON.stringify(job.work.sources, null, 2) %></pre>
+<% if (job.work.full) { %><pre class="mt-4 overflow-x-auto whitespace-pre-wrap"><%= JSON.stringify(job.work.full, null, 2) %></pre><% } %>
+</details>
+<% if (current && job.work.sources.length) { %>
+<details class="mt-6 rounded-lg border border-stone-200 bg-white p-5"><summary class="cursor-pointer">Редактировать и повторно проверить</summary>
+<form method="post" class="mt-5 grid gap-4">
+<input type="hidden" name="csrf" value="<%= csrf %>">
+<label>Смыслы и ссылки на ответы, JSON<textarea class="field min-h-48 font-mono" name="meanings" required><%= JSON.stringify(job.work.meanings, null, 2) %></textarea></label>
+<label>Полный результат со связями, JSON<textarea class="field min-h-64 font-mono" name="full"><%= job.work.full ? JSON.stringify(job.work.full, null, 2) : '' %></textarea></label>
+<label>Краткий результат<textarea class="field min-h-32" name="short"><%= job.work.short %></textarea></label>
+<p class="text-sm text-stone-600">Сохранение запускает повторные проверки. Пустое поле полного или краткого результата запускает его генерацию.</p>
+<button class="button" name="action" value="save">Сохранить и проверить</button>
+</form></details>
+<% } %>
+<% } %>
+<% if (published) { %>
+<h2 class="mt-8 text-xl font-semibold">Опубликованный результат</h2>
+<p class="mt-3"><%= published.title %> · <%= new Date(published.publishedAt).toISOString() %></p>
+<% for (const part of published.full.parts) { %>
+<section class="mt-4 rounded-lg border border-stone-200 bg-white p-5"><h3 class="font-semibold"><%= part.title %></h3>
+<p class="mt-3 whitespace-pre-wrap"><%= part.introduction %></p>
+<ul class="mt-3 list-disc space-y-3 pl-5"><% for (const item of part.items) { %><li class="whitespace-pre-wrap"><%= item.text %></li><% } %></ul>
+<p class="mt-3 whitespace-pre-wrap"><%= part.conclusion %></p></section>
+<% } %>
+<p class="mt-4 whitespace-pre-wrap"><%= published.short %></p>
+<details class="mt-5 rounded-lg border border-stone-200 bg-white p-5"><summary class="cursor-pointer">Связи опубликованного результата</summary>
+<pre class="mt-4 overflow-x-auto whitespace-pre-wrap"><%= JSON.stringify(publishedTrace, null, 2) %></pre></details>
+<% } %>
+<%- include('footer') %>

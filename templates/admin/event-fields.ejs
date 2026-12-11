@@ -1,0 +1,19 @@
+<label>Название<input class="field" name="title" value="<%= value.title %>" maxlength="200" required></label>
+<label class="sm:col-span-2">Описание<textarea class="field" name="description" maxlength="10000"><%= value.description %></textarea></label>
+<label class="sm:col-span-2">Приветственное сообщение<textarea class="field" name="welcomeMessage" maxlength="10000"><%= value.welcomeMessage ?? '' %></textarea></label>
+<label class="sm:col-span-2">Правила участия<textarea class="field" name="participationRules" maxlength="10000"><%= value.participationRules ?? '' %></textarea></label>
+<label class="sm:col-span-2">Дополнительные инструкции модерации<textarea class="field" name="moderationInstructions" maxlength="10000"><%= value.moderationInstructions ?? '' %></textarea></label>
+<% for (const [name, label] of [['aggregationInstructions', 'Инструкции агрегации'], ['generationInstructions', 'Стиль полного результата'], ['summarizationInstructions', 'Инструкции краткого результата'], ['reviewInstructions', 'Инструкции проверки результата']]) { %>
+<label class="sm:col-span-2"><%= label %><textarea class="field" name="<%= name %>" maxlength="10000"><%= value[name] ?? '' %></textarea></label>
+<% } %>
+<label class="sm:col-span-2">Публичная ссылка на информацию<input class="field" type="url" name="informationUrl" value="<%= value.informationUrl ?? '' %>" maxlength="2000"></label>
+<label>Часовой пояс<select class="field" name="timezone" required>
+<% for (const timezone of timezones) { %>
+<option value="<%= timezone %>" <%= timezone === value.timezone ? 'selected' : '' %>><%= timezoneLabel(timezone) %></option>
+<% } %>
+</select></label>
+<p class="text-sm text-stone-600">Все даты формы указаны в часовом поясе события. При смене пояса проверьте время.</p>
+<% for (const [name, label] of [['startsAt', 'Начало'], ['endsAt', 'Окончание приёма ответов'], ['publicationAt', 'Публикация результата']]) { %>
+<label><%= label %><input class="field" type="datetime-local" name="<%= name %>" value="<%= value[name] ? localTime(value[name], value.timezone) : '' %>" required></label>
+<% } %>
+<label><input type="checkbox" name="autoPublish" <%= value.autoPublish ? 'checked' : '' %>> Публиковать результаты автоматически</label>

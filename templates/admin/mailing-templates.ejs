@@ -1,0 +1,19 @@
+<%- include('header', { title, currentPage }) %>
+<a href="/admin/mailings" class="mt-4 inline-block underline">Все рассылки</a>
+<p role="status" class="mt-4"><%= message %></p>
+<p class="mt-4">Переменные подставляются из настроек события и этапа. Тематика события в шаблоны не вшивается.</p>
+<ul class="mt-3 grid gap-1 text-sm">
+<% for (const variable of variables) { %><li><code>{<%= variable.key %>}</code> — <%= variable.label %></li><% } %>
+</ul>
+<% const names = { announcement: 'Анонс', stage_open: 'Открытие этапа', stage_digest: 'Этап вместе с предыдущим результатом', stage_result: 'Отдельный результат', final_result: 'Итог события' }; %>
+<% for (const item of templates) { %>
+<form method="post" class="mt-6 grid gap-4 rounded-lg border border-stone-200 p-5">
+<input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="key" value="<%= item.key %>">
+<h2 class="text-xl font-semibold"><%= names[item.key] || item.key %></h2>
+<label>Текст<textarea class="field" name="body" maxlength="4000" required><%= item.body %></textarea></label>
+<label>Кнопка участия<input class="field" name="actionLabel" maxlength="40" value="<%= item.actionLabel %>"></label>
+<label>Кнопка результата<input class="field" name="resultLabel" maxlength="40" value="<%= item.resultLabel %>"></label>
+<button class="button">Сохранить</button>
+</form>
+<% } %>
+<%- include('footer') %>

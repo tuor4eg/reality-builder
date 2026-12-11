@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= title %></title>
+<meta name="description" content="<%= description %>">
+<link rel="canonical" href="<%= canonical %>">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:site_name" content="Reality Builder">
+<meta property="og:title" content="<%= title %>">
+<meta property="og:description" content="<%= description %>">
+<meta property="og:url" content="<%= absoluteUrl %>">
+<link rel="stylesheet" href="/assets/main.css">
+<script src="/assets/public-event.js" defer></script>
+</head>
+<body class="min-h-screen bg-stone-50 text-stone-950 antialiased">
+<header class="mx-auto max-w-4xl px-5 pt-8"><a class="font-semibold tracking-tight" href="/">Reality Builder</a></header>
+<main class="mx-auto max-w-4xl px-5 py-8 sm:py-12" data-public-page>
+<%- include('content') %>
+</main>
+<footer class="mx-auto max-w-4xl px-5 pb-8 text-xs text-stone-500">
+<p data-refresh-status role="status" aria-live="polite">Данные обновляются автоматически.</p>
+<noscript>Для обновления данных перезагрузите страницу.</noscript>
+</footer>
+</body>
+</html>

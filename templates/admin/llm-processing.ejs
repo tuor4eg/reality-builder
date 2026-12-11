@@ -1,0 +1,18 @@
+<%- include('header', { title: 'Обработка результатов', currentPage, navSection: 'processing' }) %>
+<form class="mt-6 grid gap-5 rounded-lg border border-stone-200 bg-white p-5 sm:grid-cols-2" method="post" action="/admin/settings/llm/processing">
+<input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="revision" value="<%= value.revision %>">
+<label>Режим проверки<select class="field" name="reviewMode"><option value="standard" <%= value.processing.reviewMode === "standard" ? "selected" : "" %>>Стандартный</option><option value="extended" <%= value.processing.reviewMode === "extended" ? "selected" : "" %>>Расширенный</option></select></label>
+<% for (const [name, label] of [
+['batchTokenBudget', 'Токеновый бюджет пакета'], ['bytesPerToken', 'Оценка байтов на токен'],
+['fullTargetChars', 'Целевой размер полного результата'], ['shortTargetChars', 'Целевой размер краткого результата'],
+['maxRequests', 'Максимум HTTP-попыток на обработку'], ['maxDepth', 'Максимум уровней объединения и сокращения'],
+['maxAttempts', 'Максимум попыток задачи'], ['coverageRetries', 'Повторы для отсутствующих элементов'],
+['maxSnapshotBytes', 'Максимальный размер рабочих данных, байт'], ['maxElements', 'Максимум смыслов, пунктов и проверок'],
+['leaseMs', 'Срок аренды задачи, мс'], ['pollIntervalMs', 'Интервал фоновой проверки, мс'], ['retryDelayMs', 'Задержка повторной попытки, мс']
+]) { %>
+<label><%= label %><input class="field" name="<%= name %>" type="number" step="1" min="<%= ['coverageRetries','retryDelayMs'].includes(name) ? 0 : 1 %>" value="<%= value.processing[name] %>" required></label>
+<% } %>
+<p class="text-sm text-stone-600 sm:col-span-2">Оценка токенов приближённая. Бюджет включает весь запрос и резерв выходных токенов. Если один элемент не помещается, обработка завершится ошибкой с предложением увеличить бюджет.</p>
+<button class="button sm:col-span-2">Сохранить ограничения</button>
+</form>
+<%- include('footer') %>

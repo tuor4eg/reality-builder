@@ -1,0 +1,26 @@
+<%- include('../partials/head', { title: title + ' · Reality Builder', adminTheme: true }) %>
+<div class="admin-shell">
+  <header class="admin-header">
+    <a class="admin-brand" href="/admin" aria-label="Reality Builder — панель управления">
+      <span class="admin-brand-mark" aria-hidden="true">RB</span>
+      <span><span class="admin-brand-name">Reality Builder</span><span class="admin-brand-caption">Панель управления</span></span>
+    </a>
+    <nav aria-label="Основные разделы" class="admin-top-nav">
+      <% for (const [key, href, label] of [['dashboard', '/admin', 'Дашборд'], ['events', '/admin/events', 'События'], ['participants', '/admin/participants', 'Участники'], ['mailings', '/admin/mailings', 'Рассылки'], ['settings', '/admin/settings', 'Настройки']]) { %>
+      <a href="<%= href %>" <% if (currentPage === key) { %>aria-current="page"<% } %>><%= label %></a>
+      <% } %>
+      <a href="/admin/logout">Выйти</a>
+    </nav>
+  </header>
+  <div class="admin-workspace<%= currentPage === 'settings' ? ' admin-workspace-with-sidebar' : '' %>">
+    <% if (currentPage === 'settings') { %>
+    <aside class="admin-sidebar">
+      <div class="admin-menu admin-desktop-menu"><%- include('navigation') %></div>
+      <details class="admin-menu admin-mobile-menu">
+        <summary>Разделы настроек</summary>
+        <%- include('navigation') %>
+      </details>
+    </aside>
+    <% } %>
+  <main class="admin-content">
+    <div class="admin-page-header"><p class="admin-eyebrow">Рабочее пространство</p><h1><%= title %></h1></div>

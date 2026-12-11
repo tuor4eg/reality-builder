@@ -1,0 +1,20 @@
+<%- include('header', { title, currentPage }) %>
+    <dl class="mt-6 grid gap-px overflow-hidden rounded-xl border border-stone-200 bg-stone-200 sm:grid-cols-2">
+      <div class="bg-white p-5">
+        <dt class="text-sm text-stone-600">SQLite</dt>
+        <dd class="mt-1 font-medium"><%= databaseAvailable ? 'Доступна' : 'Недоступна' %></dd>
+      </div>
+      <div class="bg-white p-5">
+        <dt class="text-sm text-stone-600">Транспорты бота</dt>
+        <dd class="mt-1 font-medium"><%= transportCount %></dd>
+      </div>
+      <div class="bg-white p-5">
+        <dt class="text-sm text-stone-600">Время работы процесса</dt>
+        <dd class="mt-1 font-medium"><%= uptimeSeconds %> с</dd>
+      </div>
+      <div class="bg-white p-5">
+        <dt class="text-sm text-stone-600">Node.js</dt>
+        <dd class="mt-1 font-medium"><%= nodeVersion %></dd>
+      </div>
+    </dl>
+<%- include('footer') %>

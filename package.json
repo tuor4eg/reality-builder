@@ -1,0 +1,45 @@
+{
+  "name": "reality-builder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.18.0"
+  },
+  "scripts": {
+    "dev": "npm run build:assets && node --env-file-if-exists=.env --watch src/main.ts",
+    "build": "tsc -p tsconfig.build.json && npm run build:assets",
+    "build:css": "tailwindcss -i assets/styles/main.css -o dist/assets/main.css --minify",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build:assets && node --test test/*.test.ts",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node --env-file-if-exists=.env src/db/migrate.ts",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "build:assets": "npm run build:css && node -e \"require('node:fs').cpSync('assets/scripts', 'dist/assets', { recursive: true })\"",
+    "dev:fixtures": "node src/dev/cli.ts create",
+    "dev:fixtures:clean": "node src/dev/cli.ts clean"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@fastify/view": "^11.1.1",
+    "better-sqlite3": "^12.4.1",
+    "drizzle-orm": "^0.45.0",
+    "ejs": "^3.1.10",
+    "fastify": "^5.6.2",
+    "grammy": "^1.48.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.17",
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/ejs": "^3.1.5",
+    "@types/node": "^22.18.0",
+    "drizzle-kit": "^0.31.6",
+    "tailwindcss": "^4.1.17",
+    "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "^0.25.0"
+    }
+  }
+}

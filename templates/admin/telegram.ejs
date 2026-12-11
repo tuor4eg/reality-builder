@@ -1,0 +1,37 @@
+<%- include('header', { title, currentPage, navSection: 'telegram' }) %>
+<p role="status" class="mt-4"><%= message %></p>
+<dl class="mt-5 grid gap-4 sm:grid-cols-2">
+<div><dt>Токен в окружении</dt><dd><%= status.tokenConfigured ? 'Задан' : 'Отсутствует или имеет неверный формат' %></dd></div>
+<div><dt>Подключение</dt><dd><%= status.state %></dd></div>
+<div><dt>Бот</dt><dd><%= status.name || 'Не подключён' %> <%= status.username ? '@' + status.username : '' %></dd></div>
+<% if (status.url) { %><div><dt>Публичная ссылка</dt><dd><a class="underline" href="<%= status.url %>" target="_blank" rel="noopener"><%= status.url %></a></dd></div><% } %>
+</dl>
+<% if (status.lastError) { %><p role="alert" class="mt-4"><%= status.lastError %></p><% } %>
+<form method="post" class="mt-6 grid gap-5 rounded-lg border border-stone-200 p-5 sm:grid-cols-2">
+<input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="action" value="configure">
+<label class="sm:col-span-2"><input type="checkbox" name="enabled" <%= config.enabled ? 'checked' : '' %>> Включить личные диалоги и long polling</label>
+<% for (const [key,label,min,max] of [['retries','Повторов API',0,10],['retryDelayMs','Задержка повторов, мс',100,60000],['timeoutSeconds','Таймаут API, секунд',10,120],['concurrency','Одновременных взаимодействий',1,100],['maxPending','Максимум ожидающих входящих обновлений',1,10000]]) { %>
+<label><%= label %><input class="field" type="number" name="<%= key %>" value="<%= config.options[key] %>" min="<%= min %>" max="<%= max %>" required></label>
+<% } %><button class="button sm:col-span-2">Применить</button>
+</form>
+<form method="post" class="mt-4"><input type="hidden" name="csrf" value="<%= csrf %>"><button class="button" name="action" value="probe">Проверить подключение</button></form>
+<p class="mt-3 text-sm text-stone-500">Состояние показано на момент открытия страницы. После ошибки устраните причину и повторно примените настройки. Каналы работают независимо от личных диалогов.</p>
+<h2 class="mt-8 text-xl font-semibold">Каналы публикации</h2>
+<% for (const channel of channels) { %>
+<section class="mt-5 rounded-lg border border-stone-200 p-5">
+<form method="post" class="grid gap-4 sm:grid-cols-2">
+<input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="id" value="<%= channel.id %>">
+<label>Название<input class="field" name="name" value="<%= channel.name %>" maxlength="100" required></label>
+<label>Chat ID или @username<input class="field" name="destination" value="<%= channel.destination %>" required></label>
+<label><input name="enabled" type="checkbox" <%= channel.enabled ? 'checked' : '' %>> Включён</label>
+<div class="flex flex-wrap gap-3 sm:col-span-2"><button class="button" name="action" value="save">Сохранить</button><button class="underline" name="action" value="check" formnovalidate>Проверить канал и права</button><button class="underline" name="action" value="delete" formnovalidate>Удалить</button></div>
+</form>
+<form method="post" class="mt-5 grid gap-4"><input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="id" value="<%= channel.id %>">
+<label>Тестовое сообщение<textarea class="field" name="text" maxlength="20000" required>Тестовая публикация Reality Builder.</textarea></label>
+<button class="button" name="action" value="test">Отправить в канал</button></form>
+</section>
+<% } %>
+<form method="post" class="mt-5 grid gap-4 rounded-lg border border-stone-200 p-5 sm:grid-cols-2"><input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="action" value="add">
+<label>Название<input class="field" name="name" maxlength="100" required></label><label>Chat ID или @username<input class="field" name="destination" placeholder="-1001234567890 или @channel" required></label>
+<label><input type="checkbox" name="enabled"> Включён</label><button class="button">Добавить канал</button></form>
+<%- include('footer') %>
