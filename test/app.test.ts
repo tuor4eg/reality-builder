@@ -302,7 +302,7 @@ test('reopens the database, reapplies migrations and preserves stored data', asy
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   const first = openDatabase(dataDir);
   try {
-    assert.equal(first.db.all(sql`SELECT id FROM __drizzle_migrations`).length, 16);
+    assert.equal(first.db.all(sql`SELECT id FROM __drizzle_migrations`).length, 17);
     first.db.run(sql`CREATE TABLE persistence_probe (value TEXT NOT NULL)`);
     first.db.run(sql`INSERT INTO persistence_probe VALUES ('saved')`);
     first.db.run(sql`INSERT INTO vk_settings (id, enabled, group_id, ts, options) VALUES (1, 0, 42, '7', '{"retries":2,"retryDelayMs":1000,"timeoutSeconds":35,"concurrency":16,"maxPending":1000}')`);

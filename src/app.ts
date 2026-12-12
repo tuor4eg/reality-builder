@@ -30,6 +30,7 @@ import { publicRoutes } from './modules/public/index.ts';
 
 export function buildApp(config: Config, transports: readonly BotTransport[] = [], llmFetch: typeof fetch = fetch, telegramFetch?: typeof fetch, vkFetch?: typeof fetch) {
   const app = Fastify({
+    trustProxy: config.trustedProxies.length ? [...config.trustedProxies] : false,
     logger: {
       level: config.logLevel,
       redact: ['req.headers.authorization', 'req.headers.cookie'],

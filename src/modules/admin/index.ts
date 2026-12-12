@@ -1,3 +1,4 @@
+import { createAdminSecurity, AdminSecurityError } from './security.ts';
 import { replyAdminRoutes } from '../replies/admin.ts';
 import { createReplyService } from '../replies/service.ts';
 import { imageAdminRoutes } from '../images/routes.ts';
@@ -5,10 +6,10 @@ import type { ImageService } from '../images/service.ts';
 import { eventConfigurationAdminRoutes } from '../../event-config/admin.ts';
 import { eventResultAdminRoutes } from '../results/event-admin.ts';
 import type { EventResultService } from '../results/event-result.ts';
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
-import { eq, lte } from 'drizzle-orm';
+import { count, eq, lte } from 'drizzle-orm';
 import { telegramAdminRoutes } from '../telegram/admin.ts';
 import type { TelegramService } from '../telegram/service.ts';
 import { vkAdminRoutes } from '../vk/admin.ts';
@@ -55,6 +56,11 @@ interface AdminOptions {
 
 export const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, options) => {
   const { config, db, checkDatabase, transportCount } = options;
+  const security = createAdminSecurity(db);
+  app.setErrorHandler((error, _request, reply) => {
+    if (!(error instanceof AdminSecurityError)) throw error;
+    return reply.code(error.statusCode).header('Retry-After', error.retryAfter).send({ error: error.message });
+  });
   function account() {
     return db.select().from(administrator).where(eq(administrator.id, 1)).get()!;
   }
@@ -65,7 +71,7 @@ export const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, options
     const salt = randomBytes(32).toString('hex');
     db.insert(administrator).values({
       id: 1, username: config.adminUsername, salt,
-      passwordHash: scryptSync(config.adminPassword, salt, 64).toString('hex'),
+      passwordHash: (await security.hashPassword(config.adminPassword, salt)).toString('hex'),
       mustChangePassword: true,
     }).onConflictDoNothing().run();
   }
@@ -86,14 +92,22 @@ export const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, options
   function sessionId(request: FastifyRequest) {
     return /(?:^|; *)rb_admin=([a-f0-9]{64})(?:;|$)/.exec(request.headers.cookie ?? '')?.[1] ?? '';
   }
-  function issueSession(request: FastifyRequest, reply: FastifyReply, authenticated: boolean) {
-    db.delete(adminSessions).where(lte(adminSessions.expires, Date.now())).run();
-    const id = randomBytes(32).toString('hex');
-    const csrf = randomBytes(32).toString('hex');
-    db.insert(adminSessions).values({ idHash: tokenHash(id), authenticated, expires: Date.now() + 8 * 60 * 60 * 1000, csrf }).run();
+  function setSessionCookie(request: FastifyRequest, reply: FastifyReply, id: string, maximumAge: number) {
     reply.header('Set-Cookie', cookieName + '=' + id +
-      '; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=28800' +
-      (request.protocol === 'https' ? '; Secure' : ''));
+      '; Path=/admin; HttpOnly; SameSite=Strict; Max-Age=' + Math.max(0, maximumAge) +
+      (config.adminCookieSecure || request.protocol === 'https' ? '; Secure' : ''));
+  }
+  function issueSession(request: FastifyRequest, reply: FastifyReply, authenticated: boolean) {
+    const { id, csrf, lifetimeMs } = db.transaction(() => {
+      db.delete(adminSessions).where(lte(adminSessions.expires, security.now())).run();
+      if (!authenticated && db.select({ value: count() }).from(adminSessions).where(eq(adminSessions.authenticated, false)).get()!.value >= security.options().maximumAnonymousSessions) throw new AdminSecurityError(429, 60);
+      const lifetimeMs = authenticated ? 8 * 60 * 60 * 1000 : security.options().anonymousSessionTtlMs;
+      const id = randomBytes(32).toString('hex');
+      const csrf = randomBytes(32).toString('hex');
+      db.insert(adminSessions).values({ idHash: tokenHash(id), authenticated, expires: security.now() + lifetimeMs, csrf }).run();
+      return { id, csrf, lifetimeMs };
+    }, { behavior: 'immediate' });
+    setSessionCookie(request, reply, id, Math.ceil(lifetimeMs / 1000));
     return csrf;
   }
   app.addHook('onRequest', async (request, reply) => {
@@ -103,8 +117,16 @@ export const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, options
 
     const path = request.url.split('?')[0];
     const session = findSession(request);
-    if (path === '/admin/login') return;
-    if (!session?.authenticated || session.expires <= Date.now()) {
+    // Upgrade flags on pre-existing authenticated cookies without extending the absolute expiry.
+    if (session?.authenticated && session.expires > security.now() && (config.adminCookieSecure || request.protocol === 'https')) {
+      setSessionCookie(request, reply, sessionId(request), Math.ceil((session.expires - security.now()) / 1000));
+    }
+    if (path === '/admin/login') {
+      if (request.method === 'GET' || request.method === 'HEAD') security.consume('page', request.ip);
+      else if (request.method === 'POST') security.consume('login', request.ip);
+      return;
+    }
+    if (!session?.authenticated || session.expires <= security.now()) {
       return reply.redirect('/admin/login');
     }
     if (account().mustChangePassword && path !== '/admin/password' && path !== '/admin/logout') {
@@ -115,31 +137,37 @@ export const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, options
     if (request.method !== 'POST') return;
     const session = findSession(request);
     const body = request.body as { csrf?: unknown } | undefined;
-    if (!session || session.expires <= Date.now() || body?.csrf !== session.csrf ||
+    if (!session || session.expires <= security.now() || body?.csrf !== session.csrf ||
         request.headers['sec-fetch-site'] === 'cross-site') {
       return reply.code(403).send({ error: 'Обновите страницу и повторите попытку' });
     }
   });
 
   app.get('/login', async (request, reply) => {
-    const csrf = issueSession(request, reply, false);
+    const session = findSession(request);
+    if (session?.authenticated && session.expires > security.now()) return reply.redirect(account().mustChangePassword ? '/admin/password' : '/admin');
+    const csrf = session && session.expires > security.now() ? session.csrf : issueSession(request, reply, false);
     return reply.viewAsync('admin/login.ejs', { title: 'Вход администратора', error: '', csrf });
   });
-  app.post<{ Body: { username?: string; password?: string } }>('/login', async (request, reply) => {
+  app.post<{ Body: { username?: string; password?: string } }>('/login', { bodyLimit: 4096 }, async (request, reply) => {
     const user = account();
+    const session = findSession(request);
+    if (!session || session.expires <= security.now()) return reply.code(403).send({ error: 'Сессия истекла. Обновите страницу.' });
     const password = request.body?.password;
-    if (typeof password !== 'string' || password.length > 128 ||
-        request.body.username !== user.username ||
-        !timingSafeEqual(Buffer.from(user.passwordHash, 'hex'), scryptSync(password, user.salt, 64))) {
-      return reply.code(401).viewAsync('admin/login.ejs', {
-        title: 'Вход администратора', error: 'Неверное имя пользователя или пароль',
-        csrf: findSession(request)!.csrf,
-      });
-    }
-    db.transaction(() => {
+    // Unknown usernames perform the same bounded work; no username timing oracle.
+    const candidate = typeof password === 'string' && password.length <= 128 ? await security.hashPassword(password, user.salt) : null;
+    const valid = candidate !== null && timingSafeEqual(Buffer.from(user.passwordHash, 'hex'), candidate) && request.body.username === user.username;
+    const signedIn = db.transaction(() => {
+      const current = account();
+      const live = findSession(request);
+      if (!valid || !live || live.expires <= security.now() || live.csrf !== session.csrf || current.username !== user.username || current.passwordHash !== user.passwordHash || current.salt !== user.salt) return false;
       deleteSession(request);
       issueSession(request, reply, true);
+      return true;
     }, { behavior: 'immediate' });
+    if (!signedIn) return reply.code(401).viewAsync('admin/login.ejs', {
+      title: 'Вход администратора', error: 'Неверное имя пользователя или пароль', csrf: session.csrf,
+    });
     return reply.redirect(user.mustChangePassword ? '/admin/password' : '/admin');
   });
   app.get('/logout', async (request, reply) => reply.viewAsync('admin/logout.ejs', {
@@ -210,28 +238,32 @@ export const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, options
     title: 'Смена пароля', currentPage: 'settings', error: '', csrf: findSession(request)!.csrf,
   }));
 
-  app.post<{ Body: { password?: string; confirmation?: string } }>('/password', async (request, reply) => {
+  app.post<{ Body: { password?: string; confirmation?: string } }>('/password', { bodyLimit: 4096 }, async (request, reply) => {
+    security.consume('password', request.ip);
     const password = request.body?.password;
     const user = account();
-    if (typeof password !== 'string' || password.length < 8 || password.length > 128 ||
-        password !== request.body.confirmation ||
-        timingSafeEqual(Buffer.from(user.passwordHash, 'hex'), scryptSync(password, user.salt, 64))) {
-      return reply.code(400).viewAsync('admin/password.ejs', {
-        title: 'Смена пароля', currentPage: 'settings', csrf: findSession(request)!.csrf,
-        error: 'Укажите новый пароль от 8 до 128 символов и повторите его.',
-      });
-    }
+    const session = findSession(request);
+    if (!session?.authenticated || session.expires <= security.now()) return reply.code(403).send({ error: 'Сессия истекла. Войдите заново.' });
+    const candidate = typeof password === 'string' && password.length >= 8 && password.length <= 128 && password === request.body.confirmation
+      ? await security.hashPassword(password, user.salt) : null;
+    if (!candidate || timingSafeEqual(Buffer.from(user.passwordHash, 'hex'), candidate)) return reply.code(400).viewAsync('admin/password.ejs', {
+      title: 'Смена пароля', currentPage: 'settings', csrf: session.csrf,
+      error: 'Укажите новый пароль от 8 до 128 символов и повторите его.',
+    });
     const salt = randomBytes(32).toString('hex');
-    db.transaction(() => {
-      db.update(administrator).set({
-        salt, passwordHash: scryptSync(password, salt, 64).toString('hex'), mustChangePassword: false,
-      }).where(eq(administrator.id, 1)).run();
+    const passwordHash = (await security.hashPassword(password!, salt)).toString('hex');
+    const changed = db.transaction(() => {
+      const current = account();
+      const live = findSession(request);
+      if (!live?.authenticated || live.expires <= security.now() || live.csrf !== session.csrf || current.username !== user.username || current.passwordHash !== user.passwordHash || current.salt !== user.salt) return false;
+      db.update(administrator).set({ salt, passwordHash, mustChangePassword: false }).where(eq(administrator.id, 1)).run();
       db.delete(adminSessions).run();
       issueSession(request, reply, true);
+      return true;
     }, { behavior: 'immediate' });
+    if (!changed) return reply.code(403).send({ error: 'Сессия или пароль изменились. Войдите заново.' });
     return reply.redirect('/admin');
   });
-
   app.get('/', async (request, reply) => {
     let databaseAvailable = true;
     try {

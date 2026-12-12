@@ -5,6 +5,8 @@ const logLevels = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']
 type LogLevel = (typeof logLevels)[number];
 
 export interface Config {
+  readonly trustedProxies: readonly string[];
+  readonly adminCookieSecure: boolean;
   readonly host: string;
   readonly port: number;
   readonly logLevel: LogLevel;
@@ -25,6 +27,16 @@ export function readDataDir(env: NodeJS.ProcessEnv): string {
 }
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const trustedProxies = (env.TRUSTED_PROXIES ?? '').split(',').map((value) => value.trim()).filter(Boolean);
+  for (const address of trustedProxies) {
+    const [host, prefix, extra] = address.split('/');
+    const version = isIP(host ?? '');
+    if (!version || extra !== undefined || (prefix !== undefined && (!/^\d+$/.test(prefix) || Number(prefix) < 1 || Number(prefix) > (version === 4 ? 32 : 128)))) {
+      throw new Error('TRUSTED_PROXIES must contain explicit IP addresses or CIDRs (no /0)');
+    }
+  }
+  if (env.ADMIN_COOKIE_SECURE !== undefined && !['true', 'false'].includes(env.ADMIN_COOKIE_SECURE)) throw new Error('ADMIN_COOKIE_SECURE must be true or false');
+  const adminCookieSecure = env.ADMIN_COOKIE_SECURE === undefined ? env.NODE_ENV === 'production' : env.ADMIN_COOKIE_SECURE === 'true';
   const host = env.HOST ?? '127.0.0.1';
   const port = env.PORT ?? '3000';
   const logLevel = logLevels.find((level) => level === (env.LOG_LEVEL ?? 'info'));
@@ -45,5 +57,5 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   }
 
 
-  return { host, port: Number(port), logLevel, dataDir: readDataDir(env), adminUsername, adminPassword, llmApiKey, telegramBotToken: env.TELEGRAM_BOT_TOKEN || undefined, vkBotToken: env.VK_BOT_TOKEN || undefined };
+  return { trustedProxies, adminCookieSecure, host, port: Number(port), logLevel, dataDir: readDataDir(env), adminUsername, adminPassword, llmApiKey, telegramBotToken: env.TELEGRAM_BOT_TOKEN || undefined, vkBotToken: env.VK_BOT_TOKEN || undefined };
 }

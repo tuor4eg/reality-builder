@@ -362,3 +362,13 @@ export const botReplyOverrides = sqliteTable('bot_reply_overrides', {
   uniqueIndex('bot_reply_global_key').on(table.key).where(sql`${table.eventId} IS NULL`),
   uniqueIndex('bot_reply_event_key').on(table.eventId, table.key),
 ]);
+
+export const adminSecuritySettings = sqliteTable('admin_security_settings', {
+  id: integer('id').primaryKey(),
+  options: text('options', { mode: 'json' }).$type<import('../modules/admin/security.ts').AdminSecurityOptions>().notNull(),
+});
+export const adminRateLimits = sqliteTable('admin_rate_limits', {
+  key: text('key').primaryKey(),
+  attempts: integer('attempts').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+}, (table) => [index('admin_rate_limits_expires').on(table.expiresAt)]);
