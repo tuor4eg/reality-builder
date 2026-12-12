@@ -5,7 +5,7 @@
 <%- include('llm-profile-fields', { profile: value.profiles[name], name }) %>
 <button class="button sm:col-span-2">Сохранить профиль</button>
 </form>
-<p class="mt-6"><a class="underline" href="/admin/settings/llm/prompts">Обновить стандартные промпты</a> — просмотр изменений для всех профилей.</p>
+<p class="mt-6"><a class="button button-secondary" href="/admin/settings/llm/prompts">Обновить стандартные промпты</a> — просмотр изменений для всех профилей.</p>
 <form class="mt-6 grid gap-5 rounded-lg border border-stone-200 bg-white p-5" method="post" action="/admin/settings/llm/profiles/<%= name %>/test">
 <input type="hidden" name="csrf" value="<%= csrf %>">
 <label>Тестовый запрос<textarea class="field" name="sampleText" maxlength="10000" required></textarea></label>

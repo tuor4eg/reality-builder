@@ -11,7 +11,7 @@
 <label>Участие в событии<select class="field" name="eventId"><option value="">Все</option>
 <% for (const event of events) { %><option value="<%= event.id %>" <%= query.eventId === String(event.id) ? 'selected' : '' %>><%= event.title %></option><% } %>
 </select></label>
-<button class="button">Найти</button><a class="p-2 underline" href="/admin/participants">Сбросить</a>
+<button class="button">Найти</button><a class="button button-secondary" href="/admin/participants">Сбросить</a>
 </form>
 <div class="mt-6 overflow-x-auto rounded-lg border border-stone-200 bg-white">
 <table class="w-full text-left text-sm">

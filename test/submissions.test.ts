@@ -58,9 +58,9 @@ function fixture(t: { after: (fn: () => void | Promise<void>) => void }, checker
     await transport.receive({ kind: 'text', text, userId, conversationId: 'room-' + userId });
     return last(userId);
   }
-  async function click(button: Button, userId = 'user') {
+  async function click(button: Button, userId = 'user', messageId?: string) {
     if (button.kind !== 'action') throw new Error('Expected action');
-    await transport.receive({ kind: 'action', actionId: button.actionId, params: button.params, userId, conversationId: 'room-' + userId });
+    await transport.receive({ kind: 'action', actionId: button.actionId, params: button.params, userId, conversationId: 'room-' + userId, ...(messageId ? { messageId } : {}) });
     return last(userId);
   }
   async function joinUser(userId = 'user') {
@@ -263,7 +263,10 @@ test('text before joining and outside an active stage does not create a draft', 
   assert.equal(f.db.select().from(submissionDrafts).all().length, 0);
   await f.joinUser();
   f.events.controlStage(f.stage.id, 'close');
-  assert.match((await f.text('Between stages')).text, /нет открытого задания/);
+  const between = await f.text('Between stages');
+  assert.match(between.text, /Приём ответов на этот этап завершён/);
+  assert.match(between.text, /Следующий этап откроется/);
+  assert.equal(between.buttons?.some((button) => button.kind === 'action' && button.actionId === 'submission-confirm'), false);
   assert.equal(f.db.select().from(submissionDrafts).all().length, 0);
 });
 
@@ -321,7 +324,7 @@ test('stage changes during asynchronous checking cannot send the answer to the n
   await started;
   f.at(5000);
   release();
-  assert.match((await pending).text, /недоступен/);
+  assert.match((await pending).text, /открыто задание/);
   assert.equal(f.answers.counts(f.stage.id).total, 0);
   assert.equal(f.answers.counts(f.next.id).total, 0);
   assert.equal(f.db.select().from(submissionDrafts).all().length, 0);
@@ -392,4 +395,42 @@ test('exclusion preserves immutable text and used quota, while restore returns i
   assert.deepEqual(f.answers.eventCounts(f.event.id), { total: 1, accepted: 1 });
   assert.equal(f.answers.list(f.stage.id, { search: 'PRIVATE', status: 'accepted', transport: 'test' }).length, 1);
   assert.equal(f.answers.list(f.stage.id, { status: 'excluded' }).length, 0);
+});
+
+test('a closed stage answers every stale button and text without accepting the answer', async (t) => {
+  const f = fixture(t);
+  await f.bot.start();
+  const participant = await f.joinUser();
+  const fresh = await f.joinUser('next-user');
+  f.at(1000);
+  const preview = await f.text('Late answer');
+  const waiting = await f.text('Before the boundary', 'next-user');
+  const confirm = action(preview.buttons, 'submission-confirm');
+  const rewrite = action(preview.buttons, 'submission-rewrite');
+  f.events.controlStage(f.stage.id, 'close');
+  const closed = await f.click(confirm, 'user', '77');
+  assert.match(closed.text, /Приём ответов на этот этап завершён/);
+  assert.match(closed.text, /Следующий этап откроется/);
+  assert.equal(closed.replaceMessageId, '77');
+  assert.equal(closed.buttons?.some((button) => button.kind === 'action' && button.actionId === 'submission-confirm'), false);
+  assert.equal(f.answers.counts(f.stage.id).total, 0);
+  assert.equal(f.answers.draft(participant.id, f.stage.id), undefined);
+  assert.match((await f.click(rewrite, 'user', '78')).text, /Следующий этап откроется/);
+  const again = await f.click(confirm, 'user', '77');
+  assert.match(again.text, /завершён/);
+  assert.equal(again.replaceMessageId, '77');
+  assert.match((await f.text('Still late')).text, /Следующий этап откроется/);
+  assert.equal(f.db.select().from(submissionDrafts).all().length, 0);
+  f.at(5000);
+  const moved = await f.click(action(waiting.buttons, 'submission-confirm'), 'next-user', '90');
+  assert.match(moved.text, /Сейчас открыто задание «Next task»/);
+  assert.ok(moved.buttons?.some((button) => button.kind === 'action' && button.actionId === 'task'));
+  assert.equal(moved.replaceMessageId, '90');
+  assert.equal(f.answers.ownSubmission(fresh.id, f.stage.id), undefined);
+  assert.equal(f.answers.counts(f.next.id).total, 0);
+  f.at(10000);
+  assert.match((await f.text('After the event')).text, /Приём ответов завершён/);
+  f.db.run(sql`UPDATE events SET state = 'completed' WHERE id = ${f.event.id}`);
+  assert.match((await f.text('Completed')).text, /Событие завершено/);
+  assert.equal(f.errors.length, 0);
 });

@@ -1,0 +1,10 @@
+<% const base = '/admin/events/' + owner.id + '/stages/' + stage.id;
+const stageTabs = [
+  { key: 'information', href: base + '/edit', label: 'Информация' },
+  { key: 'submissions', href: base + '/submissions', label: 'Ответы' },
+];
+if (stage.state === 'closed') stageTabs.push({ key: 'result', href: base + '/result', label: 'Результат' });
+%>
+<%- include('entity-navigation', { label: 'Разделы этапа', section,
+  crumbs: [{ href: '/admin/events', label: 'События' }, { href: '/admin/events/' + owner.id, label: owner.title }, { label: stage.title }],
+  actions: [], tabs: stageTabs }) %>

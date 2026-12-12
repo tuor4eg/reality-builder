@@ -1,3 +1,4 @@
+import { builtinReply } from '../replies/templates.ts';
 import type { Button, IncomingInteraction, OutgoingMessage } from '../bot/index.ts';
 
 // Action order matches the bot core. VK callback payload is a short JSON string, max 255 characters.
@@ -162,16 +163,19 @@ function keyboard(buttons: readonly Button[]) {
 }
 
 export function messages(message: OutgoingMessage): VkPart[] {
+  // Photo sends do not edit an existing message, so use the full messages.send allowance.
+  const maximumTextLength = message.image && message.text.length <= 9000 ? 9000 : textLimit;
   const chunks: string[] = [];
   let chunk = '';
   for (const point of message.text) {
-    if (chunk.length + point.length > textLimit) {
+    if (chunk.length + point.length > maximumTextLength) {
       chunks.push(chunk);
       chunk = '';
     }
     chunk += point;
   }
   if (chunk) chunks.push(chunk);
+  if (!chunks.length && message.image) chunks.push('');
   if (!chunks.length) throw new Error('Empty VK message');
   const buttons = [...(message.buttons ?? [])];
   const groups: Button[][] = [];
@@ -180,6 +184,6 @@ export function messages(message: OutgoingMessage): VkPart[] {
     const group = index === chunks.length - 1 ? groups[0] : undefined;
     return group ? { text, keyboard: keyboard(group) } : { text };
   });
-  for (const group of groups.slice(1)) parts.push({ text: 'Дополнительные действия', keyboard: keyboard(group) });
+  for (const group of groups.slice(1)) parts.push({ text: message.additionalActionsText ?? builtinReply('menu.additional_actions'), keyboard: keyboard(group) });
   return parts;
 }

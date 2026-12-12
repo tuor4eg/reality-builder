@@ -1,5 +1,5 @@
 <%- include('header', { title, currentPage }) %>
-<a href="/admin/events" class="mt-4 inline-block underline">Все события</a>
+<%- include('event-navigation', { owner, section: 'information' }) %>
 <p class="mt-4"><%= owner.state %><%= owner.paused ? ' · Приостановлено' : '' %> · Завершено этапов <%= items.filter(item => item.state === 'closed').length %> из <%= items.length %></p>
 <p class="mt-3">Участников <%= participantCounts.joined %> · Подписаны на уведомления <%= participantCounts.subscribed %></p>
 <p class="mt-3">Подтверждённых ответов <%= submissionCounts.total %> · Принятых <%= submissionCounts.accepted %></p>
@@ -10,14 +10,8 @@
 <button class="button" name="action" value="<%= owner.paused ? 'resume' : 'pause' %>"><%= owner.paused ? 'Возобновить' : 'Приостановить' %></button>
 <% } %>
 </form>
-<p class="mt-4"><a class="text-red-700 underline" data-delete-url="/admin/events/<%= owner.id %>/delete" href="/admin/events/<%= owner.id %>/delete">Удалить событие</a></p>
+<p class="mt-4"><a class="button button-secondary button-danger" data-delete-url="/admin/events/<%= owner.id %>/delete" href="/admin/events/<%= owner.id %>/delete">Удалить событие</a></p>
 <p class="mt-4"><%= owner.description %> · <%= owner.timezone %></p>
-<% if (owner.state !== 'completed') { %>
-<a href="/admin/events/<%= owner.id %>/edit" class="mt-4 inline-block underline">Изменить событие</a>
-<a href="/admin/mailings/events/<%= owner.id %>" class="mt-4 ml-4 inline-block underline">Уведомления</a>
-<% } %>
-<p class="mt-4"><a class="underline" href="/admin/events/<%= owner.id %>/export">Экспорт конфигурации JSON</a></p>
-<p class="mt-5"><a class="underline" href="/admin/events/<%= owner.id %>/result">Финальный результат: состояние, настройки и публикация</a></p>
 <div class="mt-8 flex flex-wrap items-center justify-between gap-4">
 <h2 class="text-2xl font-semibold">Этапы</h2>
 <% if (['draft', 'announced', 'active'].includes(owner.state)) { %>

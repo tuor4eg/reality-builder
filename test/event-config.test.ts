@@ -23,9 +23,9 @@ function fixture(t: { after: (fn: () => void) => void }) {
   return { ...connection, dir };
 }
 
-test('creates the real configuration as a draft with all 14 stages, correct Moscow times and disabled delivery', (t) => {
+test('creates the real configuration as a draft with all 14 stages, correct Moscow times and disabled delivery', async (t) => {
   const f = fixture(t); const input = config();
-  const result = importEventConfiguration(f.db, input, () => now);
+  const result = await importEventConfiguration(f.db, input, () => now);
   assert.equal(result.created, true); assert.equal(result.stages.length, 14);
   const event = f.db.select().from(events).get()!;
   assert.equal(event.slug, '2027-community-edition'); assert.equal(event.state, 'draft');
@@ -46,64 +46,64 @@ test('creates the real configuration as a draft with all 14 stages, correct Mosc
   assert.match(event.generationInstructions, /Пиши лаконично, в формате настоящего changelog/);
 });
 
-test('identical repeated import is a no-op preserving IDs, timestamps, custom connection and model settings', (t) => {
+test('identical repeated import is a no-op preserving IDs, timestamps, custom connection and model settings', async (t) => {
   const f = fixture(t); const settings = createLlmSettingsService(f.db, () => now);
   const { revision, updatedAt: _updated, ...value } = structuredClone(settings.snapshot());
   value.profiles.stage_generation.model = 'custom-model'; value.connection.enabled = true;
   settings.update(value, revision);
-  const first = importEventConfiguration(f.db, config(), () => now);
+  const first = await importEventConfiguration(f.db, config(), () => now);
   const before = f.db.select().from(events).all(); const stageBefore = f.db.select().from(stages).all();
-  const second = importEventConfiguration(f.db, config(), () => now + 1000);
+  const second = await importEventConfiguration(f.db, config(), () => now + 1000);
   assert.deepEqual(second.changes, []); assert.equal(second.created, false); assert.equal(second.eventId, first.eventId);
   assert.deepEqual(f.db.select().from(events).all(), before); assert.deepEqual(f.db.select().from(stages).all(), stageBefore);
   assert.equal(settings.snapshot().profiles.stage_generation.model, 'custom-model'); assert.equal(settings.snapshot().connection.enabled, true);
 });
 
-test('updates future content and shifts schedule in both directions without replacing stages', (t) => {
-  const f = fixture(t); const original = config(); const first = importEventConfiguration(f.db, original, () => now);
+test('updates future content and shifts schedule in both directions without replacing stages', async (t) => {
+  const f = fixture(t); const original = config(); const first = await importEventConfiguration(f.db, original, () => now);
   const next = structuredClone(original); next.event.description += '\nНовая редакция.'; next.stages[0]!.task = 'Изменённое задание';
   const shift = (value: string) => new Date(Date.parse(value + 'Z') + 86400000).toISOString().slice(0, 16);
   next.event.startsAt = shift(next.event.startsAt); next.event.endsAt = shift(next.event.endsAt); next.event.publicationAt = shift(next.event.publicationAt);
   for (const stage of next.stages) { stage.opensAt = shift(stage.opensAt); stage.closesAt = shift(stage.closesAt); }
-  importEventConfiguration(f.db, next, () => now);
+  await importEventConfiguration(f.db, next, () => now);
   assert.deepEqual(f.db.select().from(stages).all().map((stage) => stage.id), first.stages.map((stage) => stage.id));
   assert.equal(f.db.select().from(stages).get()!.task, 'Изменённое задание');
-  importEventConfiguration(f.db, original, () => now);
+  await importEventConfiguration(f.db, original, () => now);
   assert.equal(f.db.select().from(events).get()!.startsAt, utcTime(original.event.startsAt, 'Europe/Moscow'));
 });
 
-test('rejects changes after start, removals and history-bearing events without overwriting data', (t) => {
-  const f = fixture(t); const initial = config(); const report = importEventConfiguration(f.db, initial, () => now);
+test('rejects changes after start, removals and history-bearing events without overwriting data', async (t) => {
+  const f = fixture(t); const initial = config(); const report = await importEventConfiguration(f.db, initial, () => now);
   const changed = structuredClone(initial); changed.stages[0]!.title += ' новое';
-  assert.throws(() => importEventConfiguration(f.db, changed, () => Date.UTC(2026, 11, 18)), /будущее|Начавшееся/);
+  await assert.rejects(async () => await importEventConfiguration(f.db, changed, () => Date.UTC(2026, 11, 18)), /будущее|Начавшееся/);
   const fewer = structuredClone(initial); fewer.stages.pop();
-  assert.throws(() => importEventConfiguration(f.db, fewer, () => now), /Удаление этапов/);
+  await assert.rejects(async () => await importEventConfiguration(f.db, fewer, () => now), /Удаление этапов/);
   const participant = f.db.insert(participants).values({ transport: 'test', externalUserId: 'private-test', registeredAt: now, lastActiveAt: now }).returning().get()!;
   f.db.insert(submissions).values({ stageId: report.stages[0]!.id, participantId: participant.id, text: 'Не переписывать', confirmedAt: now }).run();
-  assert.throws(() => importEventConfiguration(f.db, changed, () => now), /есть ответы или результаты/);
+  await assert.rejects(async () => await importEventConfiguration(f.db, changed, () => now), /есть ответы или результаты/);
   assert.equal(f.db.select().from(submissions).get()!.text, 'Не переписывать');
   assert.equal(f.db.select().from(stages).get()!.title, initial.stages[0]!.title);
 });
 
-test('invalid changes roll back the whole import including earlier stage updates and global settings', (t) => {
-  const f = fixture(t); importEventConfiguration(f.db, config(), () => now);
+test('invalid changes roll back the whole import including earlier stage updates and global settings', async (t) => {
+  const f = fixture(t); await importEventConfiguration(f.db, config(), () => now);
   const before = f.db.select().from(stages).all(); const settings = f.db.select().from(llmSettings).get()!;
   const invalid = config(); invalid.stages[0]!.title = 'Не сохранять'; invalid.stages[13]!.maxLength = 0;
   invalid.mailings.templates[0]!.body = 'Не сохранять';
-  assert.throws(() => importEventConfiguration(f.db, invalid, () => now), /Лимит ответа/);
+  await assert.rejects(async () => await importEventConfiguration(f.db, invalid, () => now), /Лимит ответа/);
   assert.deepEqual(f.db.select().from(stages).all(), before); assert.deepEqual(f.db.select().from(llmSettings).get(), settings);
 });
 
-test('preview simulates services on an in-memory copy, preserves an existing database and never creates a missing DATA_DIR', (t) => {
+test('preview simulates services on an in-memory copy, preserves an existing database and never creates a missing DATA_DIR', async (t) => {
   const f = fixture(t);
   const existing = createEventService(f.db, () => now).createEvent({ title: 'Существующее тестовое событие', description: 'Не удалять', timezone: 'UTC', startsAt: now + 1000, endsAt: now + 2000, publicationAt: now + 3000, autoPublish: false });
   const before = f.db.select().from(events).all();
   const preview = openConfigurationPreview(f.dir);
-  try { const report = importEventConfiguration(preview.db, config(), () => now); assert.equal(report.created, true); assert.equal(report.stages.length, 14); } finally { preview.close(); }
+  try { const report = await importEventConfiguration(preview.db, config(), () => now); assert.equal(report.created, true); assert.equal(report.stages.length, 14); } finally { preview.close(); }
   assert.deepEqual(f.db.select().from(events).all(), before); assert.equal(f.db.select().from(events).get()!.id, existing.id);
   assert.equal(f.db.select().from(stages).all().length, 0);
   const missing = join(f.dir, 'does-not-exist'); const empty = openConfigurationPreview(missing);
-  try { assert.equal(importEventConfiguration(empty.db, config(), () => now).stages.length, 14); } finally { empty.close(); }
+  try { assert.equal((await importEventConfiguration(empty.db, config(), () => now)).stages.length, 14); } finally { empty.close(); }
   assert.equal(existsSync(missing), false);
 });
 
@@ -120,7 +120,7 @@ test('CLI dry-run and apply are idempotent and do not enqueue generation or deli
   try { assert.equal(result.db.select().from(events).get()!.state, 'draft'); assert.equal(result.db.select().from(stages).all().length, 14); assert.equal(result.db.select().from(mailings).all().length, 0); } finally { result.close(); }
 });
 
-test('rejects malformed configuration instead of silently normalizing delivery flags and unknown variables', () => {
+test('rejects malformed configuration instead of silently normalizing delivery flags and unknown variables', async () => {
   const invalid = config(); (invalid.mailings.policy.finalResult as unknown as Record<string, unknown>).telegram = 'true';
   assert.throws(() => parseEventConfiguration(invalid), /направления/);
   const template = config(); template.mailings.templates[0]!.body = '{unknownVariable}';

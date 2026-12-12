@@ -1,3 +1,4 @@
+import { UserReplyError } from '../replies/error.ts';
 import { and, asc, count, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { botActions, participants, stages, submissionDrafts, submissions } from '../../db/schema.ts';
@@ -46,22 +47,22 @@ export function createSubmissionService(
     participantsService.eligible(participantId);
     const stage = events.stage(stageId);
     const owner = events.event(stage.eventId);
-    if (!participantsService.membership(participantId, owner.id)) throw new LifecycleError('Сначала вступите в событие.');
+    if (!participantsService.membership(participantId, owner.id)) throw new UserReplyError('error.join_first');
     if (owner.state !== 'active' || owner.paused || stage.state !== 'open' ||
         now < owner.startsAt || now >= owner.endsAt ||
         now < (stage.openedAt ?? stage.opensAt) || now >= stage.closesAt) {
-      throw new LifecycleError('Приём ответов на этот этап сейчас недоступен.');
+      throw new UserReplyError('error.answer_unavailable');
     }
     return { stage, owner };
   }
   function unused(participantId: number, stageId: number) {
-    if (ownSubmission(participantId, stageId)) throw new LifecycleError('Ваш ответ уже подтверждён. Лимит этого этапа исчерпан.');
+    if (ownSubmission(participantId, stageId)) throw new UserReplyError('error.answer_used');
   }
   function cleanText(value: unknown, maximum: number) {
-    if (typeof value !== 'string') throw new LifecycleError('Отправьте ответ текстовым сообщением.');
+    if (typeof value !== 'string') throw new UserReplyError('answer.prompt');
     const text = value.trim();
-    if (!text) throw new LifecycleError('Ответ не должен быть пустым.');
-    if (characterCount(text) > maximum) throw new LifecycleError('Ответ должен содержать не более ' + maximum + ' символов.');
+    if (!text) throw new UserReplyError('error.answer_empty');
+    if (characterCount(text) > maximum) throw new UserReplyError('error.answer_length', { maximum });
     return text;
   }
   function actionDraft(participantId: number, tokenHash: string, operation: string) {
@@ -70,18 +71,18 @@ export function createSubmissionService(
       eq(botActions.tokenHash, tokenHash), eq(botActions.participantId, participantId), eq(botActions.action, operation),
     )).get();
     if (!action || action.expiresAt <= at || action.stageId === null || action.draftId === null || action.draftRevision === null) {
-      throw new LifecycleError('Подтверждение устарело. Откройте текущее задание.');
+      throw new UserReplyError('error.confirmation_expired');
     }
     const { stage, owner } = available(participantId, action.stageId, at);
     unused(participantId, stage.id);
     const current = draft(participantId, stage.id);
     if (owner.id !== action.eventId || !current || current.id !== action.draftId ||
         current.revision !== action.draftRevision || !current.text) {
-      throw new LifecycleError('Черновик изменился. Подтвердите его актуальную версию.');
+      throw new UserReplyError('error.draft_changed');
     }
     if (checker.isCurrent && !checker.isCurrent({
       text: current.text, participantId, eventId: owner.id, stageId: stage.id,
-    }, current.validationKey)) throw new LifecycleError('Настройки модерации изменились. Отправьте ответ на проверку заново.');
+    }, current.validationKey)) throw new UserReplyError('error.moderation_changed');
     return { action, current, at };
   }
   function counts(stageId: number) {
@@ -131,19 +132,19 @@ export function createSubmissionService(
       } catch (error) {
         cleanup();
         if (error instanceof LifecycleError) throw error;
-        throw new LifecycleError('Не удалось проверить ответ. Попробуйте отправить текст ещё раз.');
+        throw new UserReplyError('error.check_failed');
       }
       cleanup();
       if (checker.isCurrent && !checker.isCurrent({
         text: pending.text, participantId, eventId: pending.eventId, stageId,
-      }, result.validationKey)) throw new LifecycleError('Настройки модерации изменились. Отправьте ответ на проверку заново.');
-      if (!result.accepted) throw new LifecycleError(result.reason || 'Ответ не прошёл проверку. Отправьте другой текст.');
+      }, result.validationKey)) throw new UserReplyError('error.moderation_changed');
+      if (!result.accepted) throw new UserReplyError(result.reason ? 'error.answer_rejection_reason' : 'error.answer_rejected', result.reason ? { reason: result.reason } : {});
       return db.transaction(() => {
         const { stage } = available(participantId, stageId);
         unused(participantId, stageId);
         const current = draft(participantId, stageId);
         if (!current || current.id !== pending.current.id || current.revision !== pending.current.revision) {
-          throw new LifecycleError('Уже получен более новый текст. Используйте актуальный черновик.');
+          throw new UserReplyError('error.newer_answer');
         }
         const text = cleanText(pending.text, stage.maxLength);
         return db.update(submissionDrafts).set({ text, validationKey: result.validationKey ?? null, updatedAt: clock() })

@@ -1,3 +1,4 @@
+import { UserReplyError } from '../replies/error.ts';
 import { and, asc, count, eq, or, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { eventParticipants, events, participants } from '../../db/schema.ts';
@@ -24,7 +25,7 @@ export function createParticipantService(db: BetterSQLite3Database, lifecycle: E
   }
   function eligible(id: number) {
     const value = participant(id);
-    if (value.blocked) throw new LifecycleError('Участие временно недоступно. Обратитесь к администратору.');
+    if (value.blocked) throw new UserReplyError('error.blocked');
     return value;
   }
   return {
@@ -51,7 +52,7 @@ export function createParticipantService(db: BetterSQLite3Database, lifecycle: E
         const existing = membership(participantId, eventId);
         if (existing) return existing;
         if (!['announced', 'active'].includes(owner.state) || owner.paused) {
-          throw new LifecycleError('Вступление в это событие сейчас недоступно');
+          throw new UserReplyError('error.join_unavailable');
         }
         return db.insert(eventParticipants).values({ participantId, eventId, joinedAt: clock() })
           .onConflictDoNothing().returning().get() ?? membership(participantId, eventId)!;
@@ -71,7 +72,7 @@ export function createParticipantService(db: BetterSQLite3Database, lifecycle: E
       return db.transaction(() => {
         participant(participantId);
         if (enabled) eligible(participantId);
-        if (!membership(participantId, eventId)) throw new LifecycleError('Сначала вступите в событие');
+        if (!membership(participantId, eventId)) throw new UserReplyError('error.join_subscription');
         return db.update(eventParticipants).set({ notifications: enabled }).where(and(
           eq(eventParticipants.participantId, participantId), eq(eventParticipants.eventId, eventId),
         )).returning().get()!;

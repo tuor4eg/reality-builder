@@ -1,5 +1,5 @@
 <%- include('header', { title, currentPage }) %>
-<a class="mt-4 inline-block underline" href="/admin/events/<%= owner.id %>">К событию</a>
+<%- include('stage-navigation', { owner, stage, section: 'submissions' }) %>
 <p class="mt-4">Принято <%= counts.accepted %> · Исключено <%= counts.excluded %> · Подтверждено <%= counts.total %></p>
 <form method="get" class="mt-6 grid gap-4 sm:grid-cols-2">
 <label>Поиск по тексту<input class="field" name="search" value="<%= query.search ?? '' %>"></label>

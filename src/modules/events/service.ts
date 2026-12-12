@@ -1,3 +1,6 @@
+import { LifecycleError } from './error.ts';
+import { UserReplyError } from '../replies/error.ts';
+import { cleanupImages } from '../images/service.ts';
 import { publicFull } from '../results/validation.ts';
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, ne, inArray, sql } from 'drizzle-orm';
@@ -15,9 +18,7 @@ export interface Transition {
   to: string;
   at: number;
 }
-export class LifecycleError extends Error {
-  readonly statusCode = 400;
-}
+export { LifecycleError } from './error.ts';
 
 function requireCondition(condition: unknown, message: string): asserts condition {
   if (!condition) throw new LifecycleError(message);
@@ -32,12 +33,12 @@ function instant(value: number) {
 export function createEventService(db: BetterSQLite3Database, clock = Date.now) {
   function event(id: number) {
     const value = db.select().from(events).where(eq(events.id, id)).get();
-    requireCondition(value, 'Событие не найдено');
+    if (!value) throw new UserReplyError('error.event_missing');
     return value;
   }
   function stage(id: number) {
     const value = db.select().from(stages).where(eq(stages.id, id)).get();
-    requireCondition(value, 'Этап не найден');
+    if (!value) throw new UserReplyError('error.stage_missing');
     return value;
   }
   function listStages(eventId: number) {
@@ -158,6 +159,7 @@ export function createEventService(db: BetterSQLite3Database, clock = Date.now) 
         db.delete(eventMailingPolicies).where(eq(eventMailingPolicies.eventId, id)).run();
         db.delete(stages).where(eq(stages.eventId, id)).run();
         db.delete(events).where(eq(events.id, id)).run();
+        cleanupImages(db);
       }, { behavior: 'immediate' });
     },
     createEvent(input: EventInput) {
@@ -283,6 +285,7 @@ export function createEventService(db: BetterSQLite3Database, clock = Date.now) 
         requireCondition(item.state === 'pending' && item.opensAt > clock(), 'Удалять можно только будущие этапы');
         requireCondition(['draft', 'announced', 'active'].includes(event(item.eventId).state), 'Событие завершает работу');
         db.delete(stages).where(eq(stages.id, id)).run();
+        cleanupImages(db);
       }, { behavior: 'immediate' });
     },
     controlStage(id: number, action: 'open' | 'close') {
@@ -308,7 +311,7 @@ export function createEventService(db: BetterSQLite3Database, clock = Date.now) 
     publicState(id: number) {
       reconcile();
       const owner = event(id);
-      requireCondition(owner.state !== 'draft', 'Событие ещё не анонсировано');
+      if (owner.state === 'draft') throw new UserReplyError('error.event_draft');
       const items = listStages(id);
       const current = items.find((item) => item.state === 'open');
       const now = clock();

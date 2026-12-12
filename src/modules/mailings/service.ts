@@ -1,3 +1,5 @@
+import { createReplyService } from '../replies/service.ts';
+import { createImageService } from '../images/service.ts';
 import { and, asc, count, eq, lte } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { eventMailingPolicies, mailingDeliveries, mailingResultNotices, mailingSettings, mailings, mailingTemplates, publishedStageResults } from '../../db/schema.ts';
@@ -57,6 +59,8 @@ export function createMailingService(
   siteUrl: () => string,
   clock = Date.now,
 ) {
+  const replies = createReplyService(db);
+  const images = createImageService(db, clock);
   db.insert(mailingSettings).values({ id: 1, options: { retries: 2, retryDelayMs: 1000, intervalMs: 50 } }).onConflictDoNothing().run();
   for (const template of defaultTemplates) {
     db.insert(mailingTemplates).values(template).onConflictDoNothing().run();
@@ -87,10 +91,13 @@ export function createMailingService(
     if (!chosen.telegram && !chosen.vk && !channelIds.length) return null;
     return { telegram: chosen.telegram, vk: chosen.vk, channelIds };
   }
-  function enqueue(row: Omit<MailingRow, 'id' | 'status' | 'createdAt'>, people: readonly Participant[], notice?: { stageId: number; mode: 'combined' | 'separate' }) {
+  function enqueue(row: Omit<MailingRow, 'id' | 'status' | 'createdAt' | 'imageId'>, people: readonly Participant[], notice?: { stageId: number; mode: 'combined' | 'separate' }) {
     return db.transaction(() => {
       if (row.sourceKey && bySource(row.sourceKey)) return bySource(row.sourceKey)!;
-      const mailing = db.insert(mailings).values({ ...row, status: 'active', createdAt: clock() }).onConflictDoNothing().returning().get();
+      const imageId = row.kind === 'announcement' && row.eventId ? events.event(row.eventId).imageId
+        : row.kind === 'final_result' && row.eventId ? events.event(row.eventId).finalImageId
+        : ['stage_open', 'stage_digest'].includes(row.kind) && row.stageId ? events.stage(row.stageId).imageId : null;
+      const mailing = db.insert(mailings).values({ ...row, imageId, status: 'active', createdAt: clock() }).onConflictDoNothing().returning().get();
       if (!mailing) return row.sourceKey ? bySource(row.sourceKey)! : undefined;
       const now = clock();
       for (const person of people) {
@@ -223,7 +230,10 @@ export function createMailingService(
     const options = settings().options;
     try {
       const transport = claimed.delivery.transport;
-      const message = { text: current.text, buttons: buttons(current, transport) };
+      const image = current.imageId ? images.get(current.imageId) : null;
+      if (current.imageId && !image) throw new Error('Изображение рассылки недоступно');
+      const message: OutgoingMessage = { text: current.text, buttons: buttons(current, transport), additionalActionsText: replies.render('menu.additional_actions', current.eventId),
+        ...(image ? { image: { data: image.data, mimeType: image.mimeType } } : {}) };
       if (claimed.delivery.channelId) await gateway.sendChannel(claimed.delivery.channelId, message);
       else {
         if (!gateway.running(transport)) throw new Error('Транспорт не запущен');

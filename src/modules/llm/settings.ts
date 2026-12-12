@@ -1,3 +1,4 @@
+import { UserReplyError } from '../replies/error.ts';
 import { eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { llmDailyUsage, llmModerationCache, llmSettings } from '../../db/schema.ts';
@@ -162,7 +163,7 @@ export function createLlmSettingsService(db: BetterSQLite3Database, clock = Date
         const day = new Date(clock()).toISOString().slice(0, 10);
         db.insert(llmDailyUsage).values({ day, requests: 0 }).onConflictDoNothing().run();
         const current = db.select().from(llmDailyUsage).where(eq(llmDailyUsage.day, day)).get()!;
-        if (current.requests >= limit) throw new LifecycleError('Суточный лимит LLM исчерпан.');
+        if (current.requests >= limit) throw new UserReplyError('error.llm_daily');
         beforeReservation?.();
         db.update(llmDailyUsage).set({ requests: sql`${llmDailyUsage.requests} + 1` }).where(eq(llmDailyUsage.day, day)).run();
       }, { behavior: 'immediate' });

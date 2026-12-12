@@ -1,5 +1,5 @@
 <%- include('header', { title, currentPage }) %>
-<a href="/admin/mailings" class="mt-4 inline-block underline">Все рассылки</a>
+<%- include('mailing-navigation', { section: 'templates' }) %>
 <p role="status" class="mt-4"><%= message %></p>
 <p class="mt-4">Переменные подставляются из настроек события и этапа. Тематика события в шаблоны не вшивается.</p>
 <ul class="mt-3 grid gap-1 text-sm">

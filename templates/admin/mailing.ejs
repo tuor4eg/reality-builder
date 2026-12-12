@@ -1,5 +1,5 @@
 <%- include('header', { title, currentPage }) %>
-<a href="/admin/mailings" class="mt-4 inline-block underline">Все рассылки</a>
+<%- include('breadcrumbs', { crumbs: [{ href: '/admin/mailings', label: 'Рассылки' }, { label: 'Рассылка №' + mailing.id }] }) %>
 <p class="mt-4"><%= label %><%= event ? ' · ' + event : '' %> · <%= stamp(mailing.createdAt) %></p>
 <p class="mt-3"><%= mailing.status === 'cancelled' ? 'Отменена' : paused && counts.pending ? 'Доставка на паузе' : counts.pending + counts.sending ? 'Отправляется' : 'Завершена' %></p>
 <dl class="mt-5 grid gap-4 sm:grid-cols-3">

@@ -1,3 +1,5 @@
+import { imageFileName } from '../bot/image.ts';
+import type { ImageAttachment } from '../bot/index.ts';
 import { randomInt } from 'node:crypto';
 import { asc, count, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -10,7 +12,7 @@ type Options = { retries: number; retryDelayMs: number; timeoutSeconds: number; 
 interface Session { server: string; key: string; ts: string }
 interface Identity { id: number; name: string; screenName: string }
 
-const methods = new Set(['messages.send', 'messages.edit', 'messages.sendMessageEventAnswer', 'groups.getById', 'groups.getLongPollServer', 'groups.getLongPollSettings', 'users.get']);
+const methods = new Set(['photos.getMessagesUploadServer', 'photos.saveMessagesPhoto', 'messages.send', 'messages.edit', 'messages.sendMessageEventAnswer', 'groups.getById', 'groups.getLongPollServer', 'groups.getLongPollSettings', 'users.get']);
 
 export function vkFailure(error: unknown) {
   if (error instanceof LifecycleError) return error.message;
@@ -284,12 +286,51 @@ export function createVkService(db: BetterSQLite3Database, token: string | undef
     } catch (error) { state = 'failed'; lastError = error instanceof LifecycleError ? error.message : 'Ошибка запуска ВКонтакте'; }
   }
   function change(operation: () => Promise<void>) { const task = serial.then(operation); serial = task.catch(() => {}); return task; }
+  async function uploadPhoto(peerId: string, image: ImageAttachment): Promise<string> {
+    const fileName = imageFileName(image);
+    const server = await call((s) => api('photos.getMessagesUploadServer', { peer_id: peerId }, s));
+    const address = server && typeof server === 'object' ? (server as { upload_url?: unknown }).upload_url : null;
+    let url: URL;
+    try { if (typeof address !== 'string') throw new Error(); url = new URL(address); }
+    catch { throw new LifecycleError('ВКонтакте не выдал адрес загрузки изображения.'); }
+    if (url.protocol !== 'https:' || url.username || url.password || (url.port && url.port !== '443') ||
+      !/^(?:[a-z0-9-]+\.)*(?:vk\.com|vk\.ru|userapi\.com|vkuserphoto\.ru)$/i.test(url.hostname)) {
+      throw new LifecycleError('ВКонтакте вернул небезопасный адрес загрузки изображения.');
+    }
+    const uploaded = await call(async (signal) => {
+      // Rebuild multipart data on every retry. Never send the API token to the upload host.
+      const form = new FormData();
+      form.set('photo', new Blob([new Uint8Array(image.data)], { type: image.mimeType }), fileName);
+      const response = await fetcher(url, { method: 'POST', body: form, signal, redirect: 'error' });
+      if (!response.ok) throw fail(response.status >= 500 ? 10 : response.status === 429 ? 6 : response.status);
+      let value: unknown;
+      try { value = await response.json(); } catch { throw fail(10); }
+      const result = value as { server?: unknown; photo?: unknown; hash?: unknown } | null;
+      if (!result || !Number.isSafeInteger(result.server) || Number(result.server) <= 0 ||
+        typeof result.photo !== 'string' || !result.photo || result.photo === '[]' || result.photo.length > 100000 ||
+        typeof result.hash !== 'string' || !result.hash || result.hash.length > 4096) throw fail(10);
+      return { server: Number(result.server), photo: result.photo, hash: result.hash };
+    });
+    const saved = await call((s) => api('photos.saveMessagesPhoto', uploaded, s));
+    const photo = Array.isArray(saved) && saved.length === 1 ? saved[0] as { owner_id?: unknown; id?: unknown; access_key?: unknown } : null;
+    if (!photo || !Number.isSafeInteger(photo.owner_id) || Number(photo.owner_id) === 0 || !Number.isSafeInteger(photo.id) || Number(photo.id) <= 0 ||
+      (photo.access_key !== undefined && (typeof photo.access_key !== 'string' || !/^[a-zA-Z0-9_-]{1,256}$/.test(photo.access_key)))) {
+      throw new LifecycleError('ВКонтакте не сохранил изображение.');
+    }
+    return 'photo' + photo.owner_id + '_' + photo.id + (photo.access_key ? '_' + photo.access_key : '');
+  }
   async function deliver(peerId: string, message: OutgoingMessage) {
     if (!/^[1-9]\d{0,15}$/.test(peerId)) throw new LifecycleError('Некорректный получатель ВКонтакте.');
     const parts = messages(message);
+    const attachment = message.image ? await uploadPhoto(peerId, message.image) : null;
+    const combined = message.text.length <= 9000;
+    if (attachment && !combined) {
+      const randomId = randomInt(1, 2_147_483_647);
+      await call((s) => api('messages.send', { peer_id: peerId, random_id: randomId, attachment, disable_mentions: 1 }, s));
+    }
     for (const [index, part] of parts.entries()) {
       const randomId = randomInt(1, 2_147_483_647);
-      if (index === 0 && message.replaceMessageId && /^[1-9]\d{0,15}$/.test(message.replaceMessageId)) {
+      if (index === 0 && !message.image && message.replaceMessageId && /^[1-9]\d{0,15}$/.test(message.replaceMessageId)) {
         try {
           await call((s) => api('messages.edit', {
             peer_id: peerId, cmid: message.replaceMessageId!, message: part.text, disable_mentions: 1,
@@ -300,6 +341,7 @@ export function createVkService(db: BetterSQLite3Database, token: string | undef
       }
       await call((s) => api('messages.send', {
         peer_id: peerId, random_id: randomId, message: part.text, disable_mentions: 1,
+        ...(attachment && combined && index === 0 ? { attachment } : {}),
         ...(part.keyboard ? { keyboard: part.keyboard } : {}),
       }, s));
     }

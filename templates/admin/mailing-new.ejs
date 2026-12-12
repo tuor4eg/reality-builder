@@ -1,5 +1,5 @@
 <%- include('header', { title, currentPage }) %>
-<a href="/admin/mailings" class="mt-4 inline-block underline">Все рассылки</a>
+<%- include('breadcrumbs', { crumbs: [{ href: '/admin/mailings', label: 'Рассылки' }, { label: 'Новая рассылка' }] }) %>
 <% if (message) { %><p role="alert" class="mt-4"><%= message %></p><% } %>
 <form method="post" class="mt-6 grid gap-5 rounded-lg border border-stone-200 p-5">
 <input type="hidden" name="csrf" value="<%= csrf %>">

@@ -1,4 +1,8 @@
-import { Bot, type Api } from 'grammy';
+import { createReplyService } from '../replies/service.ts';
+import { commandNames } from '../replies/catalog.ts';
+import { builtinReply } from '../replies/templates.ts';
+import { imageFileName } from '../bot/image.ts';
+import { Bot, InputFile, type Api } from 'grammy';
 import { asc, count, eq } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { telegramChannels, telegramInbox, telegramSettings } from '../../db/schema.ts';
@@ -10,14 +14,7 @@ import { incoming, messages } from './format.ts';
 type TelegramSignal = NonNullable<Parameters<Api['getMe']>[0]>;
 type BotIdentity = Awaited<ReturnType<Api['getMe']>>;
 
-export const commands = [
-  { command: 'start', description: 'Информация о событии и вступление' },
-  { command: 'task', description: 'Текущее задание и собственный ответ' },
-  { command: 'progress', description: 'Прогресс события' },
-  { command: 'results', description: 'Опубликованные результаты' },
-  { command: 'settings', description: 'Управление подписками' },
-  { command: 'help', description: 'Правила и справка' },
-];
+export const commands = commandNames.map((command) => ({ command, description: builtinReply(`command.${command}`) }));
 export function telegramFailure(error: unknown) {
   const code = error && typeof error === 'object' && 'error_code' in error ? Number(error.error_code) : 0;
   if (code === 401) return 'Неверный токен Telegram. Проверьте окружение.';
@@ -31,6 +28,8 @@ export function createTelegramService(db: BetterSQLite3Database, token: string |
   db.insert(telegramSettings).values({ id: 1, options: { retries: 2, retryDelayMs: 1000, timeoutSeconds: 35, concurrency: 16, maxPending: 1000 } }).onConflictDoNothing().run();
   const configured = Boolean(token && /^\d+:[A-Za-z0-9_-]+$/.test(token));
   const api = configured ? new Bot(token!, { client: { ...(fetcher ? { fetch: fetcher } : {}), timeoutSeconds: 125 } }).api : undefined;
+  const replies = createReplyService(db);
+  const chatMenus = new Map<string, string>();
   let identity: BotIdentity | null = null;
   let state = 'stopped';
   let closed = false;
@@ -85,7 +84,7 @@ export function createTelegramService(db: BetterSQLite3Database, token: string |
       const interaction = incoming(row.update, identity?.username);
       const task = Promise.resolve().then(async () => {
         if (row.update.callback_query) {
-          try { await call((s) => api!.answerCallbackQuery(row.update.callback_query!.id, {}, s)); } catch { /* Expired callbacks still reach the core's ownership and expiry checks. */ }
+          try { await call((s) => api!.answerCallbackQuery(row.update.callback_query!.id, { cache_time: 0 }, s)); } catch { /* Expired callbacks still reach the core's ownership and expiry checks. */ }
         }
         if (interaction) await receive!(interaction);
       }).catch(() => { lastError = 'Не удалось обработать взаимодействие Telegram.'; }).finally(() => {
@@ -114,7 +113,7 @@ export function createTelegramService(db: BetterSQLite3Database, token: string |
         }, { behavior: 'immediate' });
         // Invalid callbacks must also stop the Telegram spinner without registering a participant.
         for (const update of updates.filter((item) => item.callback_query && !incoming(item, identity?.username))) {
-          try { await call((s) => api!.answerCallbackQuery(update.callback_query!.id, {}, s), signal); } catch { /* Nothing to process. */ }
+          try { await call((s) => api!.answerCallbackQuery(update.callback_query!.id, { cache_time: 0 }, s), signal); } catch { /* Nothing to process. */ }
         }
         dispatch();
       }
@@ -131,12 +130,13 @@ export function createTelegramService(db: BetterSQLite3Database, token: string |
   }
   async function start() {
     await stop();
+    chatMenus.clear();
     if (closed || !get().enabled || !receive) return;
     state = 'starting';
     try {
       pollAbort = new AbortController();
       await probe(pollAbort.signal);
-      await call((s) => api!.setMyCommands(commands, { scope: { type: 'all_private_chats' } }, s), pollAbort.signal);
+      await call((s) => api!.setMyCommands(replies.menu(), { scope: { type: 'all_private_chats' } }, s), pollAbort.signal);
       state = 'running';
       polling = loop(pollAbort.signal);
     } catch (error) { state = 'failed'; lastError = error instanceof LifecycleError ? error.message : 'Ошибка запуска Telegram'; }
@@ -144,9 +144,29 @@ export function createTelegramService(db: BetterSQLite3Database, token: string |
   function change(operation: () => Promise<void>) { const task = serial.then(operation); serial = task.catch(() => {}); return task; }
   async function deliver(destination: string, message: OutgoingMessage, channel = false) {
     const parts = messages(message, channel);
+    if (!channel && message.commandMenu && /^-?[1-9]\d{0,15}$/.test(destination)) {
+      const signature = JSON.stringify(message.commandMenu);
+      if (chatMenus.get(destination) !== signature) {
+        try {
+          await call((s) => api!.setMyCommands([...message.commandMenu!], { scope: { type: 'chat', chat_id: Number(destination) } }, s));
+          chatMenus.set(destination, signature);
+          if (chatMenus.size > 1000) chatMenus.delete(chatMenus.keys().next().value!);
+        } catch { /* An optional native menu update must not suppress the actual reply. */ }
+      }
+    }
+    if (message.image) {
+      const image = message.image;
+      const fileName = imageFileName(image);
+      // Measure original UTF-16 text, before HTML escaping adds entities/tags.
+      const caption = message.text.length <= 1024 ? parts[0] : undefined;
+      await call((s) => api!.sendPhoto(destination, new InputFile(image.data, fileName), {
+        ...(caption ? { caption: caption.text, parse_mode: 'HTML' as const, reply_markup: { inline_keyboard: caption.buttons } } : {}),
+      }, s));
+      if (caption) return;
+    }
     for (const [index, part] of parts.entries()) {
       const markup = { inline_keyboard: part.buttons };
-      if (index === 0 && message.replaceMessageId && !channel) {
+      if (index === 0 && !message.image && message.replaceMessageId && !channel) {
         try {
           await call((s) => api!.editMessageText(destination, Number(message.replaceMessageId), part.text, { parse_mode: 'HTML', reply_markup: markup }, s));
           continue;

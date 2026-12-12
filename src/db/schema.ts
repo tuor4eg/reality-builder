@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { integer, sqliteTable, text, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
+import { blob, integer, sqliteTable, text, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
 
 export const administrator = sqliteTable('administrator', {
   id: integer('id').primaryKey(),
@@ -9,7 +9,19 @@ export const administrator = sqliteTable('administrator', {
   mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull(),
 });
 
+export const images = sqliteTable('images', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  data: blob('data', { mode: 'buffer' }).notNull(),
+  mimeType: text('mime_type').notNull(),
+  width: integer('width').notNull(),
+  height: integer('height').notNull(),
+  byteSize: integer('byte_size').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
 export const events = sqliteTable('events', {
+  imageId: integer('image_id').references(() => images.id),
+  finalImageId: integer('final_image_id').references(() => images.id),
   id: integer('id').primaryKey({ autoIncrement: true }),
   slug: text('slug').notNull().unique(),
   title: text('title').notNull(),
@@ -36,6 +48,7 @@ export const events = sqliteTable('events', {
 ]);
 
 export const stages = sqliteTable('stages', {
+  imageId: integer('image_id').references(() => images.id),
   id: integer('id').primaryKey({ autoIncrement: true }),
   eventId: integer('event_id').notNull().references(() => events.id),
   position: integer('position').notNull(),
@@ -284,6 +297,7 @@ export const eventMailingPolicies = sqliteTable('event_mailing_policies', {
   policy: text('policy', { mode: 'json' }).$type<import('../modules/mailings/templates.ts').MailingPolicy>().notNull(),
 });
 export const mailings = sqliteTable('mailings', {
+  imageId: integer('image_id').references(() => images.id, { onDelete: 'set null' }),
   id: integer('id').primaryKey({ autoIncrement: true }),
   kind: text('kind', { enum: ['announcement', 'stage_open', 'stage_digest', 'stage_result', 'final_result', 'manual'] }).notNull(),
   audience: text('audience', { enum: ['event', 'announcements'] }).notNull(),
@@ -336,3 +350,15 @@ export const eventResults = sqliteTable('event_results', {
   leaseUntil: integer('lease_until'),
   error: text('error'),
 });
+
+
+// Only explicit overrides are persisted; NULL event_id denotes global scope.
+export const botReplyOverrides = sqliteTable('bot_reply_overrides', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  eventId: integer('event_id').references(() => events.id, { onDelete: 'cascade' }),
+  key: text('key').notNull(),
+  value: text('value').notNull(),
+}, (table) => [
+  uniqueIndex('bot_reply_global_key').on(table.key).where(sql`${table.eventId} IS NULL`),
+  uniqueIndex('bot_reply_event_key').on(table.eventId, table.key),
+]);

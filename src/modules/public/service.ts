@@ -1,3 +1,4 @@
+import type { ImageService } from '../images/service.ts';
 import type { EventResultService } from '../results/event-result.ts';
 import type { EventService } from '../events/service.ts';
 import type { ParticipantService } from '../participants/service.ts';
@@ -5,7 +6,7 @@ import type { SubmissionService } from '../submissions/service.ts';
 import type { PublicSettingsService } from './settings.ts';
 
 const labels = { announced: 'Скоро начало', active: 'Идёт событие', finalizing: 'Подводим итоги', completed: 'Событие завершено' };
-export function createPublicService(events: EventService, participants: ParticipantService, submissions: SubmissionService, settings: PublicSettingsService, finalResults?: EventResultService) {
+export function createPublicService(events: EventService, participants: ParticipantService, submissions: SubmissionService, settings: PublicSettingsService, finalResults?: EventResultService, images?: ImageService) {
   return {
     page(slug?: string) {
       events.reconcile();
@@ -19,8 +20,10 @@ export function createPublicService(events: EventService, participants: Particip
       const state = events.publicState(owner.id);
       const final = finalResults?.published(owner.id);
       // Explicit public projection: do not pass database records or processing data to templates.
+      const imageUrl = (id: number | null | undefined) => id && images?.publicImage(id) ? "/images/" + id : null;
       const event = {
-        final: final ? { result: final.result, statistics: final.statistics, publishedAt: final.publishedAt } : null,
+        imageUrl: imageUrl(owner.imageId),
+        final: final ? { imageUrl: imageUrl(owner.finalImageId), result: final.result, statistics: final.statistics, publishedAt: final.publishedAt } : null,
         slug: state.slug, title: state.title, description: state.description,
         state: state.state, stateLabel: state.paused ? 'Событие приостановлено' : labels[state.state as keyof typeof labels],
         paused: state.paused, timezone: state.timezone, progress: state.progress,
@@ -29,10 +32,10 @@ export function createPublicService(events: EventService, participants: Particip
         startsAt: state.startsAt, endsAt: state.endsAt, publicationAt: state.publicationAt,
         acceptingAnswers: state.acceptingAnswers,
         currentStage: state.currentStage && state.state === 'active' ? {
-          title: state.currentStage.title, task: state.currentStage.task, closesAt: state.currentStage.closesAt,
+          imageUrl: imageUrl(state.currentStage.imageId), title: state.currentStage.title, task: state.currentStage.task, closesAt: state.currentStage.closesAt,
         } : null,
         results: state.publishedResults.sort((a, b) => a.publishedAt - b.publishedAt || a.stageId - b.stageId).map((result) => ({
-          anchor: 'stage-' + result.stageId, title: result.title, full: result.full,
+          imageUrl: imageUrl(events.stage(result.stageId).imageId), anchor: 'stage-' + result.stageId, title: result.title, full: result.full,
           publishedAt: result.publishedAt, sourceCount: result.sourceCount, meaningCount: result.meaningCount,
         })),
       };

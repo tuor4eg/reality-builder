@@ -1,0 +1,11 @@
+<section class="mt-6 rounded-lg border border-stone-200 bg-white p-5" data-image-editor>
+<h2 class="text-xl font-semibold"><%= label %></h2>
+<% if (imageId) { %><img class="mt-4 max-h-80 max-w-full rounded-lg" src="/admin/images/<%= imageId %>" alt="<%= label %>"><% } %>
+<form class="mt-4 grid gap-4" data-image-form data-url="/admin/images/<%= slot %>/<%= entityId %>" data-expected="<%= imageId || '' %>">
+<input type="hidden" name="csrf" value="<%= csrf %>">
+<label>JPEG, PNG или WebP, до 10 МиБ<input class="field" type="file" accept="image/jpeg,image/png,image/webp" data-image-file></label>
+<img class="max-h-80 max-w-full rounded-lg" alt="Предпросмотр выбранного изображения" data-image-preview hidden>
+<div class="flex gap-3"><button class="button" type="submit">Загрузить / заменить</button><% if (imageId) { %><button class="button" type="button" data-image-remove>Удалить изображение</button><% } %></div>
+<p data-image-error role="alert" hidden></p>
+</form>
+</section>

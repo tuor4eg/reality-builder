@@ -1,3 +1,7 @@
+import { replyAdminRoutes } from '../replies/admin.ts';
+import { createReplyService } from '../replies/service.ts';
+import { imageAdminRoutes } from '../images/routes.ts';
+import type { ImageService } from '../images/service.ts';
 import { eventConfigurationAdminRoutes } from '../../event-config/admin.ts';
 import { eventResultAdminRoutes } from '../results/event-admin.ts';
 import type { EventResultService } from '../results/event-result.ts';
@@ -29,6 +33,7 @@ import { administrator, adminSessions } from '../../db/schema.ts';
 import type { Config } from '../../config.ts';
 
 interface AdminOptions {
+  imageService: ImageService;
   config: Config;
   telegram: TelegramService;
   vk: VkService;
@@ -94,7 +99,7 @@ export const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, options
   app.addHook('onRequest', async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     reply.header('Content-Security-Policy',
-      "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'");
+      "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'");
 
     const path = request.url.split('?')[0];
     const session = findSession(request);
@@ -146,6 +151,9 @@ export const adminRoutes: FastifyPluginAsync<AdminOptions> = async (app, options
     return reply.redirect('/admin/login');
   });
 
+  await app.register(replyAdminRoutes, { service: createReplyService(db), events: options.eventService,
+    csrf: (cookie) => findSession({ headers: { cookie } } as FastifyRequest)!.csrf });
+  await app.register(imageAdminRoutes, { service: options.imageService });
   await app.register(eventResultAdminRoutes, {
     prefix: '/events', service: options.eventResults, worker: options.resultWorker, events: options.eventService,
     csrf: (cookie) => findSession({ headers: { cookie } } as FastifyRequest)!.csrf,

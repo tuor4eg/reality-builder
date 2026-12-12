@@ -1,5 +1,5 @@
 <%- include('header', { title, currentPage }) %>
-<a class="mt-4 inline-block underline" href="/admin/events">Все события</a>
+<%- include('breadcrumbs', { crumbs: [{ href: '/admin/events', label: 'События' }, { label: 'Импорт' }] }) %>
 <% if (error) { %><p role="alert" class="mt-4"><%= error %></p><% } %>
 <% if (!preview) { %>
 <p class="mt-5 text-stone-600">Загрузите конфигурацию события. Сначала будут проверены данные и показаны изменения; запись произойдёт только после подтверждения.</p>
@@ -7,7 +7,7 @@
 <input type="hidden" name="csrf" value="<%= csrf %>">
 <label>JSON-файл конфигурации<input class="field" type="file" accept=".json,application/json" data-config-file required></label>
 <textarea name="config" data-config-content hidden></textarea>
-<p class="text-sm text-stone-500">До 256 КиБ. Участники, ответы и результаты не импортируются.</p>
+<p class="text-sm text-stone-500">До 40 МиБ. Участники, ответы и результаты не импортируются.</p>
 <p role="alert" data-upload-error hidden></p>
 <button class="button" type="submit">Проверить и посмотреть изменения</button>
 <noscript><p>Для чтения JSON-файла включите JavaScript. Можно также использовать CLI импорта.</p></noscript>
@@ -29,7 +29,7 @@
 <form class="mt-6 grid gap-4" method="post" action="/admin/events/import/apply">
 <input type="hidden" name="csrf" value="<%= csrf %>"><input type="hidden" name="previewToken" value="<%= previewToken %>">
 <label><input type="checkbox" name="confirmation" value="import" required> Подтверждаю изменения события и перечисленных глобальных настроек</label>
-<div class="flex flex-wrap gap-3"><button class="button" type="submit">Импортировать как черновик</button><a class="button" href="/admin/events/import">Отмена</a></div>
+<div class="flex flex-wrap gap-3"><button class="button" type="submit">Импортировать как черновик</button><a class="button button-secondary" href="/admin/events/import">Отмена</a></div>
 </form>
 <p class="mt-3 text-sm text-stone-500">Предпросмотр действует 10 минут и привязан к этой сессии. При изменении настроек нужно загрузить файл заново.</p>
 </section>

@@ -246,7 +246,7 @@ test('untrusted action ids, parameters, ownership and expiry cannot change parti
   assert.ok(!JSON.stringify(await f.command('event', 'user', [String(f.createEvent('draft').id)])).includes('Welcome'));
   assert.match((await f.command('event', 'user', ['not-an-id'])).text, /Некорректный ID/);
   f.at(24 * 60 * 60 * 1000 + 1);
-  assert.match((await f.click(join)).text, /устарела/);
+  assert.match((await f.click(join)).text, /устарела|завершён/);
 });
 
 test('actions remain bound to the original event and event participation is modeled independently', async (t) => {

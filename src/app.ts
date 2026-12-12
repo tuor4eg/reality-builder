@@ -1,3 +1,5 @@
+import { createImageService } from './modules/images/service.ts';
+import { imagePublicRoutes } from './modules/images/routes.ts';
 import { createEventResultService } from './modules/results/event-result.ts';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +37,7 @@ export function buildApp(config: Config, transports: readonly BotTransport[] = [
   });
   const database = openDatabase(config.dataDir);
 
+  const imageService = createImageService(database.db);
   const eventService = createEventService(database.db);
   const participantService = createParticipantService(database.db, eventService);
   const publicSettingsService = createPublicSettings(database.db);
@@ -54,7 +57,7 @@ export function buildApp(config: Config, transports: readonly BotTransport[] = [
     }
   });
   const submissionService = createSubmissionService(database.db, participantService, eventService, Date.now, llmModeration.checker);
-  const publicService = createPublicService(eventService, participantService, submissionService, publicSettingsService, eventResults);
+  const publicService = createPublicService(eventService, participantService, submissionService, publicSettingsService, eventResults, imageService);
   const telegram = createTelegramService(database.db, config.telegramBotToken, telegramFetch);
   const vk = createVkService(database.db, config.vkBotToken, vkFetch);
   const core = createBotCore(database.db, participantService, eventService, async (id, message, conversationId) => {
@@ -90,7 +93,7 @@ export function buildApp(config: Config, transports: readonly BotTransport[] = [
     resultWorker.start();
     mailings.start((error) => app.log.error({ err: error }, 'Mailing delivery failed'));
     lifecycleTimer = setInterval(() => {
-      try { submissionService.cleanup(); llmModeration.cleanup(); }
+      try { submissionService.cleanup(); llmModeration.cleanup(); imageService.cleanup(); }
       catch (error) { app.log.error({ err: error }, 'Lifecycle reconciliation failed'); }
     }, 30000);
     lifecycleTimer.unref();
@@ -134,10 +137,12 @@ export function buildApp(config: Config, transports: readonly BotTransport[] = [
     engine: { ejs },
     root: fileURLToPath(new URL('../templates/', import.meta.url)),
   });
+  app.register(imagePublicRoutes, { service: imageService, events: eventService });
   app.register(publicRoutes, { publicationsDir: join(config.dataDir, 'publications'), service: publicService });
   app.register(adminRoutes, {
     prefix: '/admin',
     config,
+    imageService,
     eventService,
     participantService,
     submissionService,

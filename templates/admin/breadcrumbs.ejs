@@ -1,0 +1,9 @@
+<nav class="admin-breadcrumbs" aria-label="Хлебные крошки">
+<ol>
+<% for (const [index, crumb] of crumbs.entries()) { %>
+<li><% if (index) { %><span class="breadcrumb-separator" aria-hidden="true">/</span><% } %>
+<% if (crumb.href) { %><a href="<%= crumb.href %>"><%= crumb.label %></a><% } else { %><span aria-current="page"><%= crumb.label %></span><% } %>
+</li>
+<% } %>
+</ol>
+</nav>

@@ -1,5 +1,6 @@
+import { maximumConfigurationBytes } from '../modules/images/processing.ts';
 import { parseArgs } from 'node:util';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { openConfigurationPreview } from './preview.ts';
 import { openDatabase } from '../db/database.ts';
@@ -13,11 +14,12 @@ try {
     'data-dir': { type: 'string' }, apply: { type: 'boolean', default: false }, 'dry-run': { type: 'boolean', default: false },
   } });
   if (positionals.length || values.apply && values['dry-run']) throw new Error('Используйте --dry-run (по умолчанию) или --apply');
+  if (statSync(resolve(values.config!)).size > maximumConfigurationBytes) throw new Error('Конфигурация должна быть не более 40 МиБ');
   const config = parseEventConfiguration(JSON.parse(readFileSync(resolve(values.config!), 'utf8')));
   const directory = values['data-dir'] ? resolve(values['data-dir']) : readDataDir(process.env);
   const connection = values.apply ? openDatabase(directory) : openConfigurationPreview(directory);
   try {
-    const report = importEventConfiguration(connection.db, config);
+    const report = await importEventConfiguration(connection.db, config);
     console.log(values.apply ? 'Изменения сохранены.' : 'Предпросмотр: БД не изменена.');
     console.log('DATA_DIR=' + directory);
     console.log('Событие: ' + config.event.title + ' · /admin/events/' + report.eventId);

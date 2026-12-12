@@ -1,7 +1,7 @@
         <nav aria-label="Разделы настроек" class="admin-nav">
           <% const selected = typeof navSection === 'undefined' ? currentPage : navSection;
              const groups = [
-               ['Настройки', [['settings', '/admin/settings', 'Общие настройки'], ['public', '/admin/settings/public', 'Публичная страница'], ['telegram', '/admin/settings/telegram', 'Telegram'], ['vk', '/admin/settings/vk', 'ВКонтакте'], ['password', '/admin/password', 'Пароль администратора']]],
+               ['Настройки', [['settings', '/admin/settings', 'Общие настройки'], ['public', '/admin/settings/public', 'Публичная страница'], ['replies', '/admin/settings/replies', 'Реплики бота'], ['telegram', '/admin/settings/telegram', 'Telegram'], ['vk', '/admin/settings/vk', 'ВКонтакте'], ['password', '/admin/password', 'Пароль администратора']]],
                ['LLM', [['llm', '/admin/settings/llm', 'Подключение и модерация'], ['aggregation', '/admin/settings/llm/profiles/aggregation', 'Агрегация'], ['stage_generation', '/admin/settings/llm/profiles/stage_generation', 'Полный результат'], ['event_generation', '/admin/settings/llm/profiles/event_generation', 'Итог события'], ['summarization', '/admin/settings/llm/profiles/summarization', 'Краткий результат'], ['result_review', '/admin/settings/llm/profiles/result_review', 'Проверка результата'], ['processing', '/admin/settings/llm/processing', 'Ограничения обработки']]],
              ];
              for (const [label, links] of groups) { %>

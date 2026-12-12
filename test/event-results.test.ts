@@ -254,9 +254,14 @@ test('migration upgrades an existing database while preserving published stage d
   const legacy = drizzle(sqlite);
   migrate(legacy, { migrationsFolder: migrations });
   const now = Date.UTC(2035, 0, 1);
-  const oldEvents = createEventService(legacy, () => now);
-  const event = oldEvents.createEvent({ title: 'Существующее событие', description: 'Данные сохраняются', timezone: 'UTC', startsAt: now + 1000, endsAt: now + 5000, publicationAt: now + 6000, autoPublish: false });
-  const stage = oldEvents.saveStage(event.id, { title: 'Этап', task: 'Задание', description: '', example: null, maxLength: 150, opensAt: now + 1000, closesAt: now + 5000, autoPublish: false });
+  // Populate the historical schema with historical SQL, not today's service projection.
+  sqlite.prepare(`INSERT INTO events (id, slug, title, description, timezone, starts_at, ends_at, publication_at, auto_publish, created_at, updated_at)
+    VALUES (1, 'legacy', 'Существующее событие', 'Данные сохраняются', 'UTC', ?, ?, ?, 0, ?, ?)`)
+    .run(now + 1000, now + 5000, now + 6000, now, now);
+  sqlite.prepare(`INSERT INTO stages (id, event_id, position, title, description, task, max_length, opens_at, closes_at, auto_publish, created_at, updated_at)
+    VALUES (1, 1, 1, 'Этап', '', 'Задание', 150, ?, ?, 0, ?, ?)`)
+    .run(now + 1000, now + 5000, now, now);
+  const stage = { id: 1 };
   legacy.insert(publishedStageResults).values({ stageId: stage.id, full: { title: 'Сохранённый результат', parts: [] }, sourceHash: 'old', short: 'Сохранённое резюме', publishedAt: now, sourceCount: 0, meaningCount: 0 }).run();
   // Old installations contain five profiles. Preserve their custom values during backfill.
   const settings = createLlmSettingsService(legacy, () => now);

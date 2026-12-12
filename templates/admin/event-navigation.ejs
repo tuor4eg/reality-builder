@@ -1,0 +1,17 @@
+<% const base = '/admin/events/' + owner.id;
+const editMode = typeof editing !== 'undefined' && editing;
+const eventActions = [];
+if (section === 'information' && !editMode && owner.state !== 'completed') eventActions.push({ href: base + '/edit', label: 'Редактировать' });
+eventActions.push({ href: base + '/export', label: 'Экспорт JSON' });
+%>
+<%- include('entity-navigation', {
+  label: 'Разделы события', section,
+  crumbs: [{ href: '/admin/events', label: 'События' }, { label: owner.title }],
+  actions: eventActions,
+  tabs: [
+    { key: 'information', href: base, label: 'Информация' },
+    { key: 'replies', href: base + '/replies', label: 'Реплики' },
+    { key: 'result', href: base + '/result', label: 'Результат', title: 'Финальный результат события' },
+    { key: 'notifications', href: '/admin/mailings/events/' + owner.id, label: 'Уведомления' },
+  ],
+}) %>

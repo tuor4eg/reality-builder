@@ -1,3 +1,5 @@
+import { createReplyService } from '../modules/replies/service.ts';
+import { maximumConfigurationBytes } from '../modules/images/processing.ts';
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyPluginAsync } from 'fastify';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -10,7 +12,7 @@ import { importEventConfiguration, parseEventConfiguration } from './import.ts';
 import type { EventConfiguration, ImportReport } from './import.ts';
 import { openConfigurationPreview } from './preview.ts';
 
-const maximumBytes = 256 * 1024;
+const maximumBytes = maximumConfigurationBytes;
 export const eventConfigurationAdminRoutes: FastifyPluginAsync<{
   db: BetterSQLite3Database; dataDir: string; csrf: (cookie: string | undefined) => string;
 }> = async (app, { db, dataDir, csrf }) => {
@@ -20,6 +22,7 @@ export const eventConfigurationAdminRoutes: FastifyPluginAsync<{
     // Compare configuration revisions only. No private content is copied into the preview.
     const owner = database.select().from(events).where(eq(events.slug, slug)).get();
     return createHash('sha256').update(JSON.stringify({
+      replyOverrides: owner ? createReplyService(database).overrides(owner.id) : {}, globalReplies: createReplyService(database).overrides(null),
       owner, stages: owner ? database.select().from(stages).where(eq(stages.eventId, owner.id)).all() : [],
       llm: database.select({ revision: llmSettings.revision }).from(llmSettings).get(),
       templates: database.select().from(mailingTemplates).all(), options: database.select().from(mailingSettings).all(),
@@ -42,21 +45,21 @@ export const eventConfigurationAdminRoutes: FastifyPluginAsync<{
     reply.header('Content-Disposition', 'attachment; filename="' + config.event.slug + '.json"');
     return reply.send(JSON.stringify(config, null, 2) + '\n');
   });
-  app.post<{ Body: Record<string, string> }>('/import/preview', { bodyLimit: 1024 * 1024 }, async (request, reply) => {
+  app.post<{ Body: Record<string, string> }>('/import/preview', { bodyLimit: maximumBytes * 3 + 1024 * 1024 }, async (request, reply) => {
     const token = csrf(request.headers.cookie);
     try {
       const content = request.body.config;
-      if (typeof content !== 'string' || Buffer.byteLength(content) > maximumBytes) throw new LifecycleError('Загрузите JSON-файл не более 256 КиБ');
+      if (typeof content !== 'string' || Buffer.byteLength(content) > maximumBytes) throw new LifecycleError('Загрузите JSON-файл не более 40 МиБ');
       let raw: unknown;
       try { raw = JSON.parse(content); } catch { throw new LifecycleError('Не удалось прочитать JSON-файл'); }
       const config = parseEventConfiguration(raw);
       cleanup();
       for (const [key, value] of previews) if (value.csrf === token) previews.delete(key);
-      if (previews.size >= 50) throw new LifecycleError('Слишком много предпросмотров. Повторите позже');
+      if (previews.size >= 3) throw new LifecycleError('Слишком много предпросмотров. Повторите позже');
       const copy = openConfigurationPreview(dataDir);
       let report: ImportReport;
       let previous: string;
-      try { previous = fingerprint(copy.db, config.event.slug); report = importEventConfiguration(copy.db, config); }
+      try { previous = fingerprint(copy.db, config.event.slug); report = await importEventConfiguration(copy.db, config); }
       finally { copy.close(); }
       const previewToken = randomBytes(32).toString('hex');
       previews.set(previewToken, { csrf: token, expiresAt: Date.now() + 10 * 60000, config, fingerprint: previous, report });
@@ -73,10 +76,9 @@ export const eventConfigurationAdminRoutes: FastifyPluginAsync<{
     const preview = typeof key === 'string' ? previews.get(key) : undefined;
     if (typeof key !== 'string' || !preview || preview.csrf !== token) throw new LifecycleError('Предпросмотр истёк или принадлежит другой сессии. Загрузите файл заново');
     if (request.body.confirmation !== 'import') return render(reply.code(400), token, preview, key, 'Подтвердите импорт конфигурации');
-    const report = db.transaction(() => {
+    const report = await importEventConfiguration(db, preview.config, Date.now, () => {
       if (fingerprint(db, preview.config.event.slug) !== preview.fingerprint) throw new LifecycleError('Настройки или событие изменились после предпросмотра. Загрузите файл заново');
-      return importEventConfiguration(db, preview.config);
-    }, { behavior: 'immediate' });
+    });
     previews.delete(key);
     return reply.redirect('/admin/events/' + report.eventId);
   });

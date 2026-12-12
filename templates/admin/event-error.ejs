@@ -1,5 +1,5 @@
 <%- include('header', { title, currentPage }) %>
+<%- include('breadcrumbs', { crumbs: [{ href: currentPage === 'settings' ? '/admin/settings' : '/admin/events', label: currentPage === 'settings' ? 'Настройки' : 'События' }, { label: title }] }) %>
 <p role="alert" class="mt-6 text-red-700"><%= error %></p>
 <p class="mt-4">Вернитесь к форме через кнопку браузера, исправьте данные и повторите отправку.</p>
-<a class="mt-4 inline-block underline" href="/admin/events">Все события</a>
 <%- include('footer') %>

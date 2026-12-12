@@ -80,6 +80,7 @@ function fixture(t: { after: (fn: () => unknown) => void }, checker?: ContentChe
   const bot = createBot([service.transport], core.receive);
   t.after(async () => { await service.close(); await bot.stop(); connection.close(); rmSync(dir, { recursive: true, force: true }); });
   return { ...api, service, bot, core, members, answers, owner, stage, db: connection.db, dir,
+    at(value: number) { now = value; },
     async start() { await bot.start(); await service.configure(true, { ...service.get().options, retryDelayMs: 100 }); },
     sent: () => api.calls.filter(call => call.method === 'sendMessage'),
   };
@@ -150,6 +151,25 @@ for (const editFails of [false, true]) test('successful confirmation edits the p
   await until(() => f.calls.filter(call => call.method === 'answerCallbackQuery').length === 2);
   await until(() => f.db.select().from(telegramInbox).all().length === 0);
   assert.equal(f.calls.filter(call => call.method === 'editMessageText').length, 1);
+});
+
+test('a closed-stage Telegram button is acknowledged and the stale keyboard is replaced', async (t) => {
+  const f = fixture(t);
+  await f.start();
+  const person = f.members.register('telegram', '7');
+  f.members.join(person.id, f.owner.id);
+  f.push([message(1, 7, 'My answer')]);
+  await until(() => f.sent().length === 1);
+  const data = f.sent()[0]!.body.reply_markup.inline_keyboard[0]![0]!.callback_data;
+  f.at(base + 9000);
+  const answered = f.calls.filter((call) => call.method === 'answerCallbackQuery').length;
+  f.push([callback(2, 7, data, 50)]);
+  await until(() => f.calls.some((call) => call.method === 'answerCallbackQuery' && f.calls.filter((item) => item.method === 'answerCallbackQuery').length > answered));
+  await until(() => f.calls.some((call) => (call.method === 'editMessageText' || call.method === 'sendMessage') && String(call.body.text).includes('заверш')));
+  assert.equal(f.answers.ownSubmission(person.id, f.stage.id), undefined);
+  f.push([callback(3, 7, data, 50)]);
+  await until(() => f.calls.filter((call) => call.method === 'answerCallbackQuery').length >= answered + 2);
+  await until(() => f.db.select().from(telegramInbox).all().length === 0);
 });
 
 test('a slow checker does not block another Telegram participant and revisions remain protected', async (t) => {

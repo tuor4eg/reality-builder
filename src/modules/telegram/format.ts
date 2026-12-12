@@ -36,6 +36,7 @@ export function messages(message: OutgoingMessage, channel = false) {
     chunk += point;
   }
   if (chunk) chunks.push(chunk);
+  if (!chunks.length && message.image) chunks.push('');
   if (!chunks.length) throw new Error('Empty Telegram message');
   const buttons: InlineKeyboardButton[][] = (message.buttons ?? []).map((button) => {
     if (button.kind === 'action') {

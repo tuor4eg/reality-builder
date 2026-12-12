@@ -1,5 +1,5 @@
 <%- include('header', { title, currentPage }) %>
-<a href="/admin/events/<%= owner.id %>" class="mt-4 inline-block underline">К событию</a>
+<%- include('event-navigation', { owner, section: 'notifications' }) %>
 <p role="status" class="mt-4"><%= message %></p>
 <p class="mt-4">Автоматические уведомления «<%= owner.title %>» выключены, пока направление не отмечено. Личные сообщения уходят только подписанным участникам. Каналы не получают персональные данные.</p>
 <form method="post" class="mt-6 grid gap-6">

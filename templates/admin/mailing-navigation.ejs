@@ -1,0 +1,6 @@
+<%- include('entity-navigation', { label: 'Разделы рассылок', section, crumbs: section === 'templates' ? [{ href: '/admin/mailings', label: 'Рассылки' }, { label: 'Шаблоны' }] : [],
+  actions: [{ href: '/admin/mailings/new', label: 'Новая рассылка', primary: true }],
+  tabs: [
+    { key: 'mailings', href: '/admin/mailings', label: 'Рассылки' },
+    { key: 'templates', href: '/admin/mailings/templates', label: 'Шаблоны' },
+  ] }) %>

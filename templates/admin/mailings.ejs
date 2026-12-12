@@ -1,9 +1,6 @@
 <%- include('header', { title, currentPage }) %>
 <p role="status" class="mt-4"><%= message %></p>
-<div class="mt-4 flex flex-wrap gap-3">
-<a class="button" href="/admin/mailings/new">Новая рассылка</a>
-<a class="underline" href="/admin/mailings/templates">Шаблоны</a>
-</div>
+<%- include('mailing-navigation', { section: 'mailings' }) %>
 <form method="post" action="/admin/mailings/pause" class="mt-6 grid gap-4 rounded-lg border border-stone-200 p-5 sm:grid-cols-2">
 <input type="hidden" name="csrf" value="<%= csrf %>">
 <label class="sm:col-span-2"><input type="checkbox" name="paused" <%= settings.paused ? 'checked' : '' %>> Пауза доставки</label>

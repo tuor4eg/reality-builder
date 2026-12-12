@@ -1,3 +1,8 @@
+import { createReplyService, parseReplyOverrides } from '../modules/replies/service.ts';
+import type { ReplyOverrides } from '../modules/replies/service.ts';
+import { decodeImage, normalizeImage, maximumConfigurationBytes } from '../modules/images/processing.ts';
+import type { EncodedImage, NormalizedImage } from '../modules/images/processing.ts';
+import { createImageService } from '../modules/images/service.ts';
 import { eq, inArray } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
 import { stageResultJobs, publishedStageResults, submissions, eventResults } from '../db/schema.ts';
@@ -16,11 +21,12 @@ import { createLlmClient } from '../modules/llm/client.ts';
 
 export interface EventConfiguration {
   formatVersion?: 1;
+  replyOverrides?: ReplyOverrides;
   processing?: ProcessingSettings;
   moderation?: ModerationSettings;
-  event: Omit<EventInput, 'startsAt' | 'endsAt' | 'publicationAt'> & { slug: string; startsAt: string; endsAt: string; publicationAt: string };
-  stages: (Omit<StageInput, 'opensAt' | 'closesAt'> & { position: number; opensAt: string; closesAt: string })[];
-  finalResult: { instructions: string; autoPublish: boolean };
+  event: Omit<EventInput, 'startsAt' | 'endsAt' | 'publicationAt'> & { slug: string; startsAt: string; endsAt: string; publicationAt: string; image?: EncodedImage | null };
+  stages: (Omit<StageInput, 'opensAt' | 'closesAt'> & { position: number; opensAt: string; closesAt: string; image?: EncodedImage | null })[];
+  finalResult: { instructions: string; autoPublish: boolean; image?: EncodedImage | null };
   reviewMode: 'standard' | 'extended';
   mailings: { scope: 'global'; policy: MailingPolicy; templates: MailingTemplate[]; options?: { retries: number; retryDelayMs: number; intervalMs: number } };
 }
@@ -51,10 +57,12 @@ export function configurationTime(value: string, timezone: string): number {
   return utcTime(value, timezone);
 }
 export function parseEventConfiguration(raw: unknown): EventConfiguration {
-  fields(raw, ['event', 'stages', 'finalResult', 'reviewMode', 'mailings'], ['formatVersion', 'processing', 'moderation']);
+  requireValue(Buffer.byteLength(JSON.stringify(raw) ?? '') <= maximumConfigurationBytes, 'Конфигурация должна быть не более 40 МиБ');
+  fields(raw, ['event', 'stages', 'finalResult', 'reviewMode', 'mailings'], ['formatVersion', 'processing', 'moderation', 'replyOverrides']);
+  if ((raw as Record<string, unknown>).replyOverrides !== undefined) parseReplyOverrides((raw as Record<string, unknown>).replyOverrides);
   object(raw); object(raw.event); object(raw.finalResult); object(raw.mailings);
   requireValue(raw.formatVersion === undefined || raw.formatVersion === 1, 'Неподдерживаемая версия конфигурации');
-  fields(raw.event, ['slug', 'title', 'description', 'timezone', 'startsAt', 'endsAt', 'publicationAt', 'autoPublish'], ['welcomeMessage', 'participationRules', 'informationUrl', 'moderationInstructions', 'aggregationInstructions', 'generationInstructions', 'summarizationInstructions', 'reviewInstructions']);
+  fields(raw.event, ['slug', 'title', 'description', 'timezone', 'startsAt', 'endsAt', 'publicationAt', 'autoPublish'], ['image', 'welcomeMessage', 'participationRules', 'informationUrl', 'moderationInstructions', 'aggregationInstructions', 'generationInstructions', 'summarizationInstructions', 'reviewInstructions']);
   string(raw.event.slug, 100, true); string(raw.event.title, 200, true); string(raw.event.description, 10000);
   string(raw.event.timezone, 100, true);
   try { new Intl.DateTimeFormat('ru', { timeZone: raw.event.timezone as string }); }
@@ -66,11 +74,12 @@ export function parseEventConfiguration(raw: unknown): EventConfiguration {
   requireValue(['standard', 'extended'].includes(String(raw.reviewMode)), 'Режим проверки: standard или extended');
   if (raw.processing !== undefined) { fields(raw.processing, Object.keys(initialProcessingSettings)); object(raw.processing); requireValue(raw.processing.reviewMode === raw.reviewMode, 'Режимы проверки в processing и reviewMode должны совпадать'); }
   if (raw.moderation !== undefined) fields(raw.moderation, ['enabled', 'checksPerParticipantStage', 'rejectionsPerParticipantStage', 'rejectedRetentionDays']);
-  fields(raw.finalResult, ['instructions', 'autoPublish']);
+  fields(raw.finalResult, ['instructions', 'autoPublish'], ['image']);
   requireValue(typeof raw.finalResult.instructions === 'string' && raw.finalResult.instructions.length <= 32000 && typeof raw.finalResult.autoPublish === 'boolean', 'Некорректные настройки финала');
   requireValue(Array.isArray(raw.stages) && raw.stages.length <= 500, 'Укажите не более 500 этапов');
   for (const [index, stage] of raw.stages.entries()) {
-    fields(stage, ['position', 'title', 'description', 'task', 'example', 'opensAt', 'closesAt', 'maxLength', 'autoPublish']); object(stage);
+    fields(stage, ['position', 'title', 'description', 'task', 'example', 'opensAt', 'closesAt', 'maxLength', 'autoPublish'], ['image']); object(stage);
+    if (stage.image !== undefined && stage.image !== null) decodeImage(stage.image);
     requireValue(Number.isSafeInteger(stage.position) && Number(stage.position) > 0 && (index === 0 || Number(raw.stages[index - 1].position) < Number(stage.position)) && typeof stage.opensAt === 'string' && typeof stage.closesAt === 'string', 'Этапы должны иметь возрастающие положительные позиции и локальные даты либо даты UTC');
     string(stage.title, 200, true); string(stage.description, 10000); string(stage.task, 10000, true);
     if (stage.example !== null) string(stage.example, 10000);
@@ -94,13 +103,23 @@ export function parseEventConfiguration(raw: unknown): EventConfiguration {
     string(template.body, 4000, true); string(template.actionLabel, 40); string(template.resultLabel, 40);
     for (const match of (template.body as string).matchAll(/\{([^{}]+)\}/g)) requireValue(templateVariables.some((item) => item.key === match[1]), 'Неизвестная переменная шаблона: ' + match[1]);
   }
+  for (const owner of [raw.event, raw.finalResult]) if (owner.image !== undefined && owner.image !== null) decodeImage(owner.image);
   return structuredClone(raw) as unknown as EventConfiguration;
 }
 
 // Only service methods mutate data. The caller uses an in-memory copy for preview.
 // No app, transport, worker, subscription or delivery loop is constructed here.
-export function importEventConfiguration(db: BetterSQLite3Database, raw: unknown, clock = Date.now): ImportReport {
+export async function importEventConfiguration(db: BetterSQLite3Database, raw: unknown, clock = Date.now, beforeWrite: () => void = () => {}): Promise<ImportReport> {
   const config = parseEventConfiguration(raw);
+  const replies = createReplyService(db);
+  const imageService = createImageService(db, clock);
+  const normalize = async (value: EncodedImage | null | undefined) => value ? normalizeImage(decodeImage(value), value.mimeType) : value;
+  const eventImage = await normalize(config.event.image);
+  const finalImage = await normalize(config.finalResult.image);
+  const stageImages: (NormalizedImage | null | undefined)[] = [];
+  for (const stage of config.stages) stageImages.push(await normalize(stage.image));
+  const normalizedBytes = [eventImage, finalImage, ...stageImages].reduce((total, image) => total + (image ? 4 * Math.ceil(image.byteSize / 3) : 0), 0);
+  requireValue(normalizedBytes <= maximumConfigurationBytes - 256 * 1024, 'Нормализованные изображения превышают лимит конфигурации 40 МиБ');
   const now = clock();
   const service = createEventService(db, () => now);
   const input: EventInput = {
@@ -117,11 +136,22 @@ export function importEventConfiguration(db: BetterSQLite3Database, raw: unknown
   }));
   const changedFields = (current: object | undefined, target: object) => Object.entries(target).filter(([key, value]) => !current || JSON.stringify((current as Record<string, unknown>)[key]) !== JSON.stringify(value)).map(([key]) => key);
   return db.transaction(() => {
+    beforeWrite();
     const existing = service.list().find((item) => item.slug === input.slug);
     if (existing) requireValue(['draft', 'announced'].includes(existing.state) && existing.startsAt > now, 'Начавшееся событие нельзя изменять импортом');
     const currentStages = existing ? service.listStages(existing.id) : [];
     requireValue(currentStages.every((stage) => desired.some((item) => item.position === stage.position)), 'Удаление этапов импортом запрещено');
     const changes: string[] = [];
+    const replyChanges = config.replyOverrides !== undefined && JSON.stringify(Object.entries(config.replyOverrides).sort()) !== JSON.stringify(Object.entries(existing ? replies.overrides(existing.id) : {}).sort());
+    if (replyChanges) changes.push('Переопределения реплик бота события');
+    function differs(id: number | null | undefined, image: NormalizedImage | null | undefined) {
+      if (image === undefined) return false;
+      if (!image) return Boolean(id);
+      return !id || !imageService.get(id)?.data.equals(image.data);
+    }
+    const imagesChanged = differs(existing?.imageId, eventImage) || differs(existing?.finalImageId, finalImage) ||
+      config.stages.some((stage, index) => differs(currentStages.find((item) => item.position === stage.position)?.imageId, stageImages[index]));
+    if (imagesChanged) changes.push('Изображения события, этапов или финала');
     const eventChanges = changedFields(existing, input);
     if (eventChanges.length) changes.push('Событие: ' + eventChanges.join(', '));
     for (const stage of desired) {
@@ -185,6 +215,13 @@ export function importEventConfiguration(db: BetterSQLite3Database, raw: unknown
     const final = createEventResultService(db, settings, client, () => { throw new Error('Публикация недоступна при импорте'); }, () => now);
     const current = final.initialize(owner.id);
     if (current.instructions !== config.finalResult.instructions || current.autoPublish !== config.finalResult.autoPublish) final.configure(owner.id, current.revision, config.finalResult.instructions, config.finalResult.autoPublish, input.publicationAt);
+    if (differs(imageService.reference('event', owner.id), eventImage)) imageService.replace('event', owner.id, imageService.reference('event', owner.id), eventImage ?? null);
+    if (differs(imageService.reference('final', owner.id), finalImage)) imageService.replace('final', owner.id, imageService.reference('final', owner.id), finalImage ?? null);
+    for (const [index, stage] of config.stages.entries()) {
+      const target = service.listStages(owner.id).find((item) => item.position === stage.position)!;
+      if (differs(target.imageId, stageImages[index])) imageService.replace('stage', target.id, target.imageId, stageImages[index] ?? null);
+    }
+    if (config.replyOverrides !== undefined) replies.replace(owner.id, config.replyOverrides);
     return report(owner.id, !existing);
 
     function report(eventId: number, created: boolean): ImportReport {

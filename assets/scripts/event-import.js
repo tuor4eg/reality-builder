@@ -12,7 +12,7 @@ if (upload) {
     if (reading) return;
     const file = fileInput.files[0];
     error.hidden = true;
-    if (!file || file.size > 256 * 1024) { error.textContent = 'Выберите JSON-файл не более 256 КиБ'; error.hidden = false; return; }
+    if (!file || file.size > 40 * 1024 * 1024) { error.textContent = 'Выберите JSON-файл не более 40 МиБ'; error.hidden = false; return; }
     reading = true;
     const submitter = event.submitter;
     submitter.disabled = true;

@@ -22,7 +22,16 @@ export type IncomingInteraction = IncomingMessage | (Sender & {
 });
 export type Button = { readonly kind: 'action'; readonly label: string; readonly actionId: string; readonly params: Readonly<Record<string, string>> }
   | { readonly kind: 'link'; readonly label: string; readonly url: string };
+export interface ImageAttachment {
+  readonly data: Uint8Array;
+  readonly mimeType: string;
+  readonly fileName?: string;
+}
 export interface OutgoingMessage {
+  // Already-resolved presentation text, shared by transports without exposing event/storage context.
+  readonly additionalActionsText?: string;
+  readonly commandMenu?: readonly { command: string; description: string }[];
+  readonly image?: ImageAttachment;
   readonly replaceMessageId?: string;
   readonly text: string;
   readonly buttons?: readonly Button[];

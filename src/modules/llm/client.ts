@@ -1,3 +1,4 @@
+import { UserReplyError } from '../replies/error.ts';
 import { LifecycleError } from '../events/service.ts';
 import type { LlmSettingsService } from './settings.ts';
 import type { LlmSnapshot, ProfileName } from './types.ts';
@@ -49,7 +50,7 @@ export function createLlmClient(
     while (queue.length) {
       const next = queue[0]!;
       if (!current.enabled && !next.probe) {
-        queue.shift()!.reject(new LifecycleError('LLM выключен.'));
+        queue.shift()!.reject(new UserReplyError('error.llm_disabled'));
         continue;
       }
       if (active.size >= current.maxConcurrent) break;
@@ -62,13 +63,13 @@ export function createLlmClient(
     }
   }
   function schedule<T>(snapshot: LlmSnapshot, operation: () => Promise<T>, probe: boolean): Promise<T> {
-    if (closed) return Promise.reject(new LifecycleError('Клиент LLM остановлен.'));
-    if (!apiKey) return Promise.reject(new LifecycleError('Задайте LLM_API_KEY в окружении приложения.'));
-    if (!probe && !snapshot.connection.enabled) return Promise.reject(new LifecycleError('LLM выключен.'));
+    if (closed) return Promise.reject(new UserReplyError('error.llm_stopped'));
+    if (!apiKey) return Promise.reject(new UserReplyError('error.llm_key'));
+    if (!probe && !snapshot.connection.enabled) return Promise.reject(new UserReplyError('error.llm_disabled'));
     const current = settings.snapshot().connection;
     const capacity = Math.min(current.maxConcurrent, snapshot.connection.maxConcurrent);
     if ((queue.length > 0 || active.size >= capacity) && queue.length >= Math.min(current.maxQueue, snapshot.connection.maxQueue)) {
-      return Promise.reject(new LifecycleError('Очередь запросов LLM заполнена. Повторите позже.'));
+      return Promise.reject(new UserReplyError('error.llm_queue'));
     }
     return new Promise<T>((resolve, reject) => {
       queue.push({ snapshot, probe, operation, resolve: (value) => resolve(value as T), reject });
@@ -77,7 +78,7 @@ export function createLlmClient(
   }
   async function request(snapshot: LlmSnapshot, path: string, body?: unknown, beforeAttempt?: () => void) {
     for (let attempt = 0; attempt <= snapshot.connection.retries; attempt++) {
-      if (closed) throw new LifecycleError('Клиент LLM остановлен.');
+      if (closed) throw new UserReplyError('error.llm_stopped');
       settings.reserveDaily(snapshot.connection.dailyLimit, beforeAttempt);
       const controller = new AbortController();
       controllers.add(controller);
@@ -95,7 +96,7 @@ export function createLlmClient(
         if (!response.ok) {
           await response.body?.cancel();
           if ((response.status === 429 || response.status >= 500) && attempt < snapshot.connection.retries) continue;
-          const error = new LifecycleError('API LLM вернул HTTP ' + response.status + '. Проверьте подключение и профиль.');
+          const error = new UserReplyError('error.llm_http', { status: response.status });
           if ([400, 401, 402, 403, 404, 405, 422].includes(response.status)) {
             throw Object.assign(error, { permanentLlmFailure: true });
           }
@@ -104,21 +105,21 @@ export function createLlmClient(
         try { return await response.json() as unknown; }
         catch (error) {
           if (error instanceof SyntaxError && !controller.signal.aborted) {
-            throw new LifecycleError('API LLM вернул некорректный JSON или неполный ответ.');
+            throw new UserReplyError('error.llm_json');
           }
           throw error;
         }
       } catch (error) {
         if (error instanceof LifecycleError) throw error;
         if (attempt === snapshot.connection.retries) {
-          throw new LifecycleError('Запрос LLM не выполнен: таймаут или ошибка соединения.');
+          throw new UserReplyError('error.llm_connection');
         }
       } finally {
         clearTimeout(timer);
         controllers.delete(controller);
       }
     }
-    throw new LifecycleError('Запрос LLM не выполнен.');
+    throw new UserReplyError('error.llm_failed');
   }
   async function listModels() {
     const snapshot = settings.snapshot();
@@ -146,7 +147,7 @@ export function createLlmClient(
         usage?: { prompt_tokens?: number; completion_tokens?: number } };
       const choice = result?.choices?.[0];
       if (!choice || choice.finish_reason === 'length' || typeof choice.message?.content !== 'string' || !choice.message.content.trim()) {
-        throw new LifecycleError('LLM не вернул полный текстовый ответ. Проверьте профиль и лимит токенов.');
+        throw new UserReplyError('error.llm_incomplete');
       }
       const valid = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
       return {
@@ -161,7 +162,7 @@ export function createLlmClient(
       const result = data as { choices?: { finish_reason?: string; message?: { content?: unknown } }[] };
       const choice = result?.choices?.[0];
       if (!choice || choice.finish_reason === 'length' || typeof choice.message?.content !== 'string' || !choice.message.content.trim()) {
-        throw new LifecycleError('LLM не вернул полный текстовый ответ. Проверьте профиль и лимит токенов.');
+        throw new UserReplyError('error.llm_incomplete');
       }
       return choice.message.content;
     },
@@ -173,7 +174,7 @@ export function createLlmClient(
     async close() {
       closed = true;
       unsubscribe();
-      for (const entry of queue.splice(0)) entry.reject(new LifecycleError('Клиент LLM остановлен.'));
+      for (const entry of queue.splice(0)) entry.reject(new UserReplyError('error.llm_stopped'));
       for (const controller of controllers) controller.abort();
       await Promise.allSettled([...active]);
     },

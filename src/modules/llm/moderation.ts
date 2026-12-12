@@ -1,3 +1,4 @@
+import { UserReplyError } from '../replies/error.ts';
 import { createHash } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
@@ -11,13 +12,13 @@ import type { LlmClient } from './client.ts';
 export function parseModeration(content: string): { accepted: boolean; reason?: string } {
   let result: unknown;
   try { result = JSON.parse(content); }
-  catch { throw new LifecycleError('Модерация вернула некорректный JSON.'); }
+  catch { throw new UserReplyError('error.moderation_json'); }
   if (!result || typeof result !== 'object' || !('accepted' in result) || typeof result.accepted !== 'boolean') {
-    throw new LifecycleError('Модерация вернула некорректный результат.');
+    throw new UserReplyError('error.moderation_result');
   }
   const reason = 'reason' in result ? result.reason : undefined;
-  if (reason !== undefined && (typeof reason !== 'string' || reason.length > 2000)) throw new LifecycleError('Некорректная причина отклонения.');
-  if (!result.accepted && (typeof reason !== 'string' || !reason.trim())) throw new LifecycleError('Модерация не указала причину отклонения.');
+  if (reason !== undefined && (typeof reason !== 'string' || reason.length > 2000)) throw new UserReplyError('error.moderation_reason');
+  if (!result.accepted && (typeof reason !== 'string' || !reason.trim())) throw new UserReplyError('error.moderation_no_reason');
   return { accepted: result.accepted, ...(typeof reason === 'string' ? { reason } : {}) };
 }
 export function createLlmModeration(
@@ -63,8 +64,8 @@ export function createLlmModeration(
         db.insert(llmModerationUsage).values({ participantId: input.participantId, stageId: input.stageId, checks: 0, rejected: 0 })
           .onConflictDoNothing().run();
         const usage = db.select().from(llmModerationUsage).where(and(eq(llmModerationUsage.participantId, input.participantId), eq(llmModerationUsage.stageId, input.stageId))).get()!;
-        if (usage.checks >= snapshot.moderation.checksPerParticipantStage) throw new LifecycleError('Лимит проверок ответа на этом этапе исчерпан.');
-        if (usage.rejected + usage.pending >= snapshot.moderation.rejectionsPerParticipantStage) throw new LifecycleError('Лимит отклонённых ответов на этом этапе исчерпан.');
+        if (usage.checks >= snapshot.moderation.checksPerParticipantStage) throw new UserReplyError('error.checks_limit');
+        if (usage.rejected + usage.pending >= snapshot.moderation.rejectionsPerParticipantStage) throw new UserReplyError('error.rejections_limit');
         db.update(llmModerationUsage).set({ checks: sql`${llmModerationUsage.checks} + 1`, pending: sql`${llmModerationUsage.pending} + 1` }).where(eq(llmModerationUsage.id, usage.id)).run();
       }, { behavior: 'immediate' });
       try {

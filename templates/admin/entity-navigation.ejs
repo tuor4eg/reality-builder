@@ -1,0 +1,11 @@
+<div class="entity-navigation mt-4">
+<% if (crumbs.length || actions.length) { %>
+<div class="flex min-w-0 flex-wrap items-center gap-2">
+<% if (crumbs.length) { %><div class="entity-breadcrumbs min-w-0 flex-1"><%- include('breadcrumbs', { crumbs }) %></div><% } %>
+<% if (actions.length) { %><div class="ml-auto flex flex-wrap gap-2"><% for (const action of actions) { %><a class="button<%= action.primary ? '' : ' button-secondary' %>" href="<%= action.href %>"><%= action.label %></a><% } %></div><% } %>
+</div>
+<% } %>
+<nav class="entity-tabs" aria-label="<%= label %>">
+<% for (const tab of tabs) { %><a href="<%= tab.href %>" title="<%= tab.title || tab.label %>" <% if (tab.key === section) { %>aria-current="page"<% } %>><%= tab.label %></a><% } %>
+</nav>
+</div>

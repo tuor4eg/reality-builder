@@ -21,15 +21,15 @@ function config() {
   for (const stage of value.stages) { stage.opensAt = stage.opensAt.replace('2026-', '2099-'); stage.closesAt = stage.closesAt.replace('2026-', '2099-'); }
   return value;
 }
-function fixture(t: { after: (fn: () => void | Promise<void>) => void }) {
+async function fixture(t: { after: (fn: () => void | Promise<void>) => void }) {
   const dir = mkdtempSync(join(tmpdir(), 'event-transfer-')); const connection = openDatabase(dir);
-  const report = importEventConfiguration(connection.db, config(), () => at);
+  const report = await importEventConfiguration(connection.db, config(), () => at);
   t.after(() => { connection.close(); rmSync(dir, { recursive: true, force: true }); });
   return { ...connection, dir, report };
 }
 
-test('export whitelists portable settings and omits private records, jobs, recipients and credentials', (t) => {
-  const f = fixture(t); const db = f.db;
+test('export whitelists portable settings and omits private records, jobs, recipients and credentials', async (t) => {
+  const f = await fixture(t); const db = f.db;
   const person = db.insert(participants).values({ transport: 'telegram', externalUserId: 'PRIVATE_RECIPIENT', displayName: 'PRIVATE_NAME', registeredAt: at, lastActiveAt: at }).returning().get()!;
   db.insert(eventParticipants).values({ eventId: f.report.eventId, participantId: person.id, joinedAt: at }).run();
   db.insert(submissions).values({ stageId: f.report.stages[0]!.id, participantId: person.id, text: 'PRIVATE_ANSWER', confirmedAt: at }).run();
@@ -43,48 +43,48 @@ test('export whitelists portable settings and omits private records, jobs, recip
   assert.equal(data.stages.length, 14); assert.equal(data.finalResult.instructions, config().finalResult.instructions); assert.equal(data.mailings.templates.length, 5);
 });
 
-test('export and import preserve UTC milliseconds, gapped order, all settings and inactive state', (t) => {
-  const source = fixture(t); const db = source.db;
+test('export and import preserve UTC milliseconds, gapped order, all settings and inactive state', async (t) => {
+  const source = await fixture(t); const db = source.db;
   db.run(sql`UPDATE stages SET position = 50 WHERE event_id = ${source.report.eventId} AND position = 14`);
   db.run(sql`UPDATE events SET starts_at = starts_at - 123, publication_at = publication_at + 789 WHERE id = ${source.report.eventId}`);
   const value = exportEventConfiguration(db, source.report.eventId);
   const dir = mkdtempSync(join(tmpdir(), 'event-transfer-target-')); const target = openDatabase(dir);
   try {
-    const result = importEventConfiguration(target.db, value, () => at);
+    const result = await importEventConfiguration(target.db, value, () => at);
     assert.equal(target.db.select().from(events).get()!.state, 'draft');
     assert.equal(target.db.select().from(events).get()!.publicationAt, Date.parse(value.event.publicationAt));
     assert.deepEqual(exportEventConfiguration(target.db, result.eventId), value);
-    assert.deepEqual(importEventConfiguration(target.db, value, () => at).changes, []);
+    assert.deepEqual((await importEventConfiguration(target.db, value, () => at)).changes, []);
     assert.equal(target.db.select().from(stages).all().length, 14);
   } finally { target.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('empty events roundtrip and unknown, secret-bearing or invalid settings are rejected atomically', (t) => {
-  const f = fixture(t); const eventsService = createEventService(f.db, () => at);
+test('empty events roundtrip and unknown, secret-bearing or invalid settings are rejected atomically', async (t) => {
+  const f = await fixture(t); const eventsService = createEventService(f.db, () => at);
   const empty = eventsService.createEvent({ title: 'Empty', description: '', timezone: 'UTC', startsAt: at + 1000, endsAt: at + 2000, publicationAt: at + 3000, autoPublish: false });
   assert.deepEqual(exportEventConfiguration(f.db, empty.id).stages, []);
   for (const patch of [{ tokens: 'secret' }, { formatVersion: 999 }, { recipients: [1] }]) assert.throws(() => parseEventConfiguration({ ...config(), ...patch }));
   const bad = exportEventConfiguration(f.db, f.report.eventId); bad.processing!.maxAttempts = 0;
   const before = f.db.select().from(events).all();
-  assert.throws(() => importEventConfiguration(f.db, bad, () => at)); assert.deepEqual(f.db.select().from(events).all(), before);
+  await assert.rejects(async () => await importEventConfiguration(f.db, bad, () => at)); assert.deepEqual(f.db.select().from(events).all(), before);
   const raw = config() as unknown as Record<string, unknown>;
   (raw.mailings as Record<string, unknown>).channelIds = [123]; assert.throws(() => parseEventConfiguration(raw), /поля/);
 });
 
-test('import resets an unstarted announced event to draft and rejects begun events and announcement history', (t) => {
-  const f = fixture(t); const service = createEventService(f.db, () => at); service.announce(f.report.eventId);
-  importEventConfiguration(f.db, config(), () => at);
+test('import resets an unstarted announced event to draft and rejects begun events and announcement history', async (t) => {
+  const f = await fixture(t); const service = createEventService(f.db, () => at); service.announce(f.report.eventId);
+  await importEventConfiguration(f.db, config(), () => at);
   assert.equal(service.event(f.report.eventId).state, 'draft');
   service.announce(f.report.eventId);
   f.db.insert(mailings).values({ kind: 'announcement', audience: 'announcements', eventId: f.report.eventId, stageId: null, text: 'History', directions: { telegram: false, vk: false, channelIds: [] }, createdAt: at }).run();
-  assert.throws(() => importEventConfiguration(f.db, config(), () => at), /история рассылок/);
+  await assert.rejects(async () => await importEventConfiguration(f.db, config(), () => at), /история рассылок/);
   assert.equal(service.event(f.report.eventId).state, 'announced');
   f.db.update(events).set({ state: 'active' }).where(eq(events.id, f.report.eventId)).run();
-  assert.throws(() => importEventConfiguration(f.db, config(), () => at), /Начавшееся/);
+  await assert.rejects(async () => await importEventConfiguration(f.db, config(), () => at), /Начавшееся/);
 });
 
 async function httpFixture(t: Parameters<typeof fixture>[0]) {
-  const f = fixture(t); const password = 'transfer-test-password';
+  const f = await fixture(t); const password = 'transfer-test-password';
   f.db.insert(administrator).values({ id: 1, username: 'admin', salt: 'transfer-test', passwordHash: scryptSync(password, 'transfer-test', 64).toString('hex'), mustChangePassword: false }).run();
   const app = buildApp(readConfig({ DATA_DIR: f.dir, LOG_LEVEL: 'silent' }));
   t.after(async () => { await app.close(); });
